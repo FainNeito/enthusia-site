@@ -552,15 +552,30 @@
   }
 
   function openBuilding(building) {
-    if (!snapshot) return;
     closeInspector(); hideMobileResults(); filterFields.classList.remove("open"); state.mobileStack = [{type: "building", id: building.id}]; selectMap(building.id);
-    if (building.stallIds.length === 1) return openStall(adapter.getStall(building.stallIds[0]), null);
+    if (snapshot && building.stallIds.length === 1) return openStall(adapter.getStall(building.stallIds[0]), null);
     state.drawerBuilding = building; state.drawerMode = "building"; renderBuildingDrawer(); showDrawer();
   }
   function showDrawer() { el.drawer.hidden = false; el.backdrop.hidden = false; if (isMobile()) activateSheet("details", el.drawer, state.drawerBuilding?.label || el.title.textContent, "normal", el.viewport); else requestAnimationFrame(() => $("#drawer-close").focus()); }
   function closeDrawer() { closeInspector(); hideMobileResults(); el.drawer.hidden = true; el.drawer.classList.remove("mobile-sheet-active"); el.backdrop.hidden = true; state.drawerMode = null; state.drawerBuilding = null; state.highlightShop = null; state.mobileStack = []; state.searchReturn = false; selectMap(null); }
   function renderBuildingDrawer() {
     const building = state.drawerBuilding;
+    if (!snapshot) {
+      el.kicker.textContent = "Market building";
+      el.title.textContent = building.label;
+      el.summary.textContent = "Purchase sign locations";
+      el.back.hidden = true;
+      const stalls = building.floors.map(floor => {
+        const coordinates = floor.stallIds.map(id => {
+          const stall = layout.stalls.find(entry => entry.id === id);
+          return `<div><strong>${displayStall(id)}</strong>${stall.purchaseSigns.map(sign => locationMarkup(sign)).join("")}</div>`;
+        }).join("");
+        return `<section class="stall-group"><h3>${esc(floor.name)}</h3>${coordinates}</section>`;
+      }).join("");
+      el.content.innerHTML = `<p>Live shop and rent data is temporarily unavailable.</p><div class="building-stall-groups">${stalls}</div>`;
+      bindCopy(el.content);
+      return;
+    }
     const totalShops = building.stallIds.reduce((sum, id) => sum + (adapter.getStall(id)?.shops.length || 0), 0);
     const multipleFloors = building.floors.length > 1;
     el.kicker.textContent = "Market building"; el.title.textContent = building.label; el.summary.textContent = `${building.stallIds.length} stalls · ${totalShops} shops`; el.back.hidden = true;
@@ -813,7 +828,7 @@
     state.matching = snapshot ? new Set(snapshot.stalls.filter(matchesFilters).map(stall => stall.id)) : new Set(layout.stalls.map(stall => stall.id));
     for (const stall of layout.stalls) stallElements.get(stall.id).classList.toggle("filtered", !state.matching.has(stall.id));
     for (const building of layout.buildings) buildingElements.get(building.id).classList.toggle("filtered", !building.stallIds.some(id => state.matching.has(id)));
-    $("#result-count").textContent = snapshot ? `${state.matching.size} of ${layout.stalls.length} stalls` : "Market data unavailable";
+    $("#result-count").textContent = snapshot ? `${state.matching.size} of ${layout.stalls.length} stalls` : `${layout.stalls.length} stalls on the map`;
     const labels = { floor: "Floor", owner: "Owner", shop: "Shop", stock: "Stock", rent: "Rent" }, selectors = {floor:"#floor-filter",owner:"#owner-filter",shop:"#shop-filter",stock:"#stock-filter",rent:"#rent-filter"};
     const active = Object.entries(state.filters).filter(([, value]) => value && value !== "ALL");
     $("#filter-chips").innerHTML = active.map(([key]) => { const select = $(selectors[key]), display = select.options[select.selectedIndex]?.text || state.filters[key]; return `<span class="chip">${labels[key]}: ${esc(display)} <button type="button" data-remove-filter="${key}" aria-label="Remove ${labels[key]} filter">×</button></span>`; }).join("") + (active.length ? `<button id="clear-active-filters" class="clear-active-filters" type="button">Clear all filters</button>` : "");
@@ -905,7 +920,7 @@
   }
   function renderConnectionStatus(status = connectionStatus) {
     connectionStatus = status;
-    const labels = {live: "Live", connecting: "Connecting", reconnecting: "Reconnecting — showing saved market data", offline: "Offline — showing saved market data", unavailable: "Market data is temporarily unavailable.", fixture: "Local fixture"};
+    const labels = {live: "Live", connecting: "Connecting", reconnecting: "Reconnecting — showing saved market data", offline: "Offline — showing saved market data", unavailable: "Live shop data is temporarily unavailable.", fixture: "Local fixture"};
     el.connection.className = `market-connection-status ${status.state}`;
     el.connection.dataset.source = status.source;
     el.connectionLabel.textContent = labels[status.state] || "Connecting";

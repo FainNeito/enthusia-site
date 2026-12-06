@@ -6,10 +6,10 @@ import { runCommunitySync } from '../cloudflare/community-sync/index.js';
 import { readSalesV2 } from '../functions/lib/community/upstream.js';
 import { handleCommunity } from '../functions/lib/community/service.js';
 
-function database() {
+function database(migrated = true) {
   const sql = new DatabaseSync(':memory:');
   sql.exec(readFileSync(new URL('../migrations/community/0001_community.sql', import.meta.url), 'utf8'));
-  sql.exec(readFileSync(new URL('../migrations/community/0002_market_generation_fence.sql', import.meta.url), 'utf8'));
+  if (migrated) sql.exec(readFileSync(new URL('../migrations/community/0002_market_generation_fence.sql', import.meta.url), 'utf8'));
   const db = {
     prepare(query) {
       let values = [];
@@ -225,4 +225,22 @@ test('a generation activated after legacy validation still rejects the signed sa
   assert.equal(response.status, 503);
   assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM market_sales').get().n, 0);
   assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM community_nonces').get().n, 0);
+});
+
+test('legacy writes remain usable before migration 0002 and a stale write fails across its installation', async () => {
+  const { writeLegacySalesBatch } = await import('../functions/lib/community/sales-generation-fence.js');
+  const { sql, db } = database(false);
+  const insert = id => db.prepare(`INSERT INTO market_sales (id,stall,guild,item,quantity,gold,occurred_at)
+    VALUES (?, 'stall4', '', 'diamond', 1, 2, '2026-01-01T00:00:00Z')`).bind(id);
+  assert.equal((await writeLegacySalesBatch(db, [insert('first')]))[0].meta.changes, 1);
+  assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM community_nonces').get().n, 0);
+  const batch = db.batch;
+  db.batch = statements => {
+    sql.exec(readFileSync(new URL('../migrations/community/0002_market_generation_fence.sql', import.meta.url), 'utf8'));
+    return batch(statements);
+  };
+  await assert.rejects(writeLegacySalesBatch(db, [insert('stale')]), /NOT NULL/);
+  db.batch = batch;
+  assert.equal((await writeLegacySalesBatch(db, [insert('retry')]))[0].meta.changes, 1);
+  assert.deepEqual(sql.prepare('SELECT id FROM market_sales ORDER BY id').all().map(row => row.id), ['first', 'retry']);
 });

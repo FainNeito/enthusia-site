@@ -9,7 +9,7 @@ import { projectGuildDirectory } from '../guild-directory-source.js';
 import { readPublicPlayerDirectory, enrichStoredPlayerGuilds } from '../player-directory-source.js';
 import { readCommunityUpstream } from './upstream.js';
 import { salesStatements,snapshotStatement } from './persistence.js';
-import { legacySalesFence,clearSalesFenceAssertions } from './sales-generation-fence.js';
+import { writeLegacySalesBatch } from './sales-generation-fence.js';
 import { topFiveByWeek,consecutiveTopWeeks } from './market-history.js';
 import { marketWeekKey, marketWeekRange } from '../../../public/assets/market/eastern-week.js';
 import { CONTENT_KINDS, SNAPSHOT_KINDS, identifier, text, validateRecord, decodeRow, publicRecord, projectSnapshot, verifyProducer } from './contracts.js';
@@ -137,12 +137,13 @@ async function ingest(db,request,env){
   const cleanup=db.prepare('DELETE FROM community_nonces WHERE occurred_at<?').bind(new Date(Date.now()-86400000).toISOString());
   let statements;
   if(input.kind==='sales'){
-    statements=[legacySalesFence(db),...salesStatements(db,input),clearSalesFenceAssertions(db)];
+    statements=salesStatements(db,input);
   }else{
     const snapshot=projectSnapshot(input.kind,input);
     statements=[snapshotStatement(db,input.kind,snapshot,now)];
   }
-  try{const result=await db.batch([first,...statements,cleanup]);if(input.kind!=='sales'&&!result[1].meta.changes)return json({error:input.kind==='guildquests'?'stale_quest_snapshot':'stale_snapshot'},409);}catch(error){if(String(error).includes('UNIQUE'))return json({error:'producer_replay'},409);throw error;}
+  try{const batch=[first,...statements,cleanup];const result=input.kind==='sales'
+    ?await writeLegacySalesBatch(db,batch):await db.batch(batch);if(input.kind!=='sales'&&!result[1].meta.changes)return json({error:input.kind==='guildquests'?'stale_quest_snapshot':'stale_snapshot'},409);}catch(error){if(String(error).includes('UNIQUE'))return json({error:'producer_replay'},409);throw error;}
   return json({ok:true,received:input.items.length});
 }
 // SQLite has no timezone database. Apply modern US daylight-saving boundaries

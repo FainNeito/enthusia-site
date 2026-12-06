@@ -23,6 +23,22 @@ export function legacySalesFence(db) {
     (CASE WHEN NOT EXISTS (SELECT 1 FROM market_generation_state WHERE id=1) THEN 1 ELSE NULL END)`);
 }
 
+const generationTable = "SELECT 1 FROM sqlite_master WHERE type='table' AND name='market_generation_state'";
+const preMigrationNonce = ':market-sales-schema-check';
+
+export async function writeLegacySalesBatch(db, statements) {
+  if (await db.prepare(generationTable).first()) {
+    return (await db.batch([legacySalesFence(db), ...statements, clearSalesFenceAssertions(db)])).slice(1, -1);
+  }
+  // Assert the schema again inside the write batch. Installing the migration
+  // between the first read and this batch must prevent the old writer.
+  const guard = db.prepare(`INSERT INTO community_nonces(nonce,occurred_at)
+    VALUES (?, CASE WHEN EXISTS (${generationTable}) THEN NULL ELSE ? END)`)
+    .bind(preMigrationNonce, new Date().toISOString());
+  const clear = db.prepare('DELETE FROM community_nonces WHERE nonce=?').bind(preMigrationNonce);
+  return (await db.batch([guard, ...statements, clear])).slice(1, -1);
+}
+
 export function fencedSalesBatch(db, generation, revision, statements) {
   if (!Array.isArray(statements) || !Number.isSafeInteger(revision) || revision >= Number.MAX_SAFE_INTEGER) {
     throw new Error('invalid_sales_generation_batch');

@@ -23,6 +23,22 @@ export function legacySalesFence(db) {
     (CASE WHEN NOT EXISTS (SELECT 1 FROM market_generation_state WHERE id=1) THEN 1 ELSE NULL END)`);
 }
 
+const generationTable = "SELECT 1 FROM sqlite_master WHERE type='table' AND name='market_generation_state'";
+const preMigrationNonce = ':market-sales-schema-check';
+
+export async function writeLegacySalesBatch(db, statements) {
+  if (await db.prepare(generationTable).first()) {
+    return (await db.batch([legacySalesFence(db), ...statements, clearSalesFenceAssertions(db)])).slice(1, -1);
+  }
+  // Assert the schema again inside the write batch. Installing the migration
+  // between the first read and this batch must prevent the old writer.
+  const guard = db.prepare(`INSERT INTO community_nonces(nonce,occurred_at)
+    VALUES (?, CASE WHEN EXISTS (${generationTable}) THEN NULL ELSE ? END)`)
+    .bind(preMigrationNonce, new Date().toISOString());
+  const clear = db.prepare('DELETE FROM community_nonces WHERE nonce=?').bind(preMigrationNonce);
+  return (await db.batch([guard, ...statements, clear])).slice(1, -1);
+}
+
 export function fencedSalesBatch(db, generation, revision, statements) {
   if (!Array.isArray(statements) || !Number.isSafeInteger(revision) || revision >= Number.MAX_SAFE_INTEGER) {
     throw new Error('invalid_sales_generation_batch');
@@ -72,7 +88,13 @@ function validCursorTransition(priorCursor, cursor) {
     (priorCursor === null || (validCursor(priorCursor) && BigInt(cursor) >= BigInt(priorCursor)));
 }
 
-export function buildFencedSalesPage(db, { source, generation, revision, priorCursor, page }) {
+export async function hasMarketAwardStorage(db) {
+  const count = await db.prepare(`SELECT COUNT(*) AS count FROM sqlite_master WHERE type='table'
+    AND name IN ('market_generation_state','market_sale_award_owners','market_award_coverage')`).first();
+  return count?.count === 3;
+}
+
+export function buildFencedSalesPage(db, { source, generation, revision, priorCursor, page, recordAwards=false }) {
   const cursor = page?.checkpointCursor;
   if (typeof source !== 'string' || !source || page?.generation !== generation || page?.complete !== false ||
       !validCursorTransition(priorCursor, cursor)) {
@@ -92,7 +114,8 @@ export function buildFencedSalesPage(db, { source, generation, revision, priorCu
     .bind(JSON.stringify({ source, generation, cursor }), now);
   const coverage = db.prepare(`INSERT INTO community_snapshots(kind,payload,updated_at) VALUES ('sales_coverage',?,?)
     ON CONFLICT(kind) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at`)
-    .bind(JSON.stringify({ complete:false, generation, awardReady: Boolean(page.awardCoverage) }), now);
+    .bind(JSON.stringify({ complete:false, generation, ...(recordAwards ? {awardReady:Boolean(page.awardCoverage)} : {}) }), now);
+  if (!recordAwards) return fencedSalesBatch(db, generation, revision, [checkpointGuard, ...rows, checkpoint, coverage]);
   const awards = page.items.filter(sale => sale.awardOwner).map(sale => {
     const owner = sale.awardOwner;
     return db.prepare(`INSERT INTO market_sale_award_owners (sale_id, category, owner_id, owner_name, representative_uuid)

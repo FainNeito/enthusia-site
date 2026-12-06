@@ -2,7 +2,7 @@ import { projectSnapshot } from '../../functions/lib/community/contracts.js';
 import { readCommunityUpstream,readCommunitySales } from '../../functions/lib/community/upstream.js';
 import { readPublicPlayerDirectory } from '../../functions/lib/player-directory-source.js';
 import { salesStatements,snapshotStatement } from '../../functions/lib/community/persistence.js';
-import { legacySalesFence,clearSalesFenceAssertions } from '../../functions/lib/community/sales-generation-fence.js';
+import { writeLegacySalesBatch } from '../../functions/lib/community/sales-generation-fence.js';
 import { synchronizeSalesV2 } from '../../functions/lib/community/v2-sales-sync.js';
 
 const kinds=['guilds','guildquests','players','bounties','achievements','warzone'];
@@ -40,8 +40,8 @@ async function synchronizeSales(env,fetchImpl) {
         OR (excluded.updated_at=community_snapshots.updated_at AND json_extract(excluded.payload,'$.complete')=0)`)
       .bind(JSON.stringify({complete:data.complete}),syncStartedAt));
     if(statements.length) {
-      const results=await db.batch([legacySalesFence(db),...statements,clearSalesFenceAssertions(db)]);
-      records+=results.slice(1,1+data.items.length).reduce((total,row)=>total+(row.meta.changes??0),0);
+      const results=await writeLegacySalesBatch(db,statements);
+      records+=results.slice(0,data.items.length).reduce((total,row)=>total+(row.meta.changes??0),0);
     }
     if(data.nextCursor===null)return {kind:'sales',status:records?'updated':'empty',records};
     cursor=data.nextCursor;

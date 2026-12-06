@@ -9,11 +9,13 @@ import { projectGuildDirectory } from '../guild-directory-source.js';
 import { readPublicPlayerDirectory, enrichStoredPlayerGuilds } from '../player-directory-source.js';
 import { readCommunityUpstream } from './upstream.js';
 import { salesStatements,snapshotStatement } from './persistence.js';
-import { legacySalesFence,clearSalesFenceAssertions } from './sales-generation-fence.js';
+import { writeLegacySalesBatch, hasMarketAwardStorage } from './sales-generation-fence.js';
 import { topFiveByWeek,consecutiveTopWeeks } from './market-history.js';
 import { marketWeekKey, marketWeekRange } from '../../../public/assets/market/eastern-week.js';
-import { CONTENT_KINDS, SNAPSHOT_KINDS, identifier, validateRecord, decodeRow, publicRecord, projectSnapshot, verifyProducer } from './contracts.js';
+import { CONTENT_KINDS, SNAPSHOT_KINDS, identifier, text, validateRecord, decodeRow, publicRecord, projectSnapshot, verifyProducer } from './contracts.js';
 import { uploadNewsMedia, readNewsMedia } from './news-media.js';
+
+import { queueAnnouncement, deliveryStatus, deliverAnnouncement } from './discord-delivery.js';
 
 const unavailable=()=>json({error:'community_service_unavailable'},503);
 async function identity(request,env){
@@ -22,11 +24,17 @@ async function identity(request,env){
   if(!s?.discordGuildMember||!s.linkedMinecraftAccounts?.length)return null;
   return {id:s.discord.id};
 }
-async function editor(request,env){
-  const s=await authenticateRequest(request,env);
+function discordAvatar(discord) {
+  if (!/^\d{16,22}$/.test(discord?.id) || !/^(?:a_)?[a-f0-9]{32}$/.test(discord?.avatarHash)) return undefined;
+  return 'https://cdn.discordapp.com/avatars/' + discord.id + '/' + discord.avatarHash + '.png?size=64';
+}
+async function editor(request,env,allowDiscordPublisher=false){
+  const publishingDiscordId = allowDiscordPublisher ? env.COMMUNITY_PUBLISHER_DISCORD_ID : null;
+  const s=await authenticateRequest(request,env,undefined,{publishingDiscordId});
   const roles=new Set(String(env.COMMUNITY_EDITOR_ROLES??'founder,admin').split(',').map(v=>v.trim()));
   if(!s.roles.some(role=>roles.has(role)))return null;
-  return {id:s.player.uuid,name:s.player.name,rank:s.roles.includes('founder')?'Founder':s.roles.includes('admin')?'Admin':'Staff'};
+  return {id:s.player?.uuid??s.subject,avatarUrl:discordAvatar(s.discord),name:s.player?.name??s.discord?.globalName??s.discord?.username??'Staff',
+    rank:s.roles.includes('founder')?'Founder':s.roles.includes('admin')?'Admin':'Staff'};
 }
 async function body(request){
   if(Number(request.headers.get('content-length')??0)>150000)throw new Error('body_too_large');
@@ -65,14 +73,37 @@ function recordStatements(db,record,actor,revision,now){
     .bind(actor.id,record.status,record.kind,record.slug,revision+1,now);
   return [revision===0?write:update,audit];
 }
-async function saveRecord(db,input,actor){
+function prepareAnnouncement(input,record) {
+  if(record.kind!=='news') return false;
+  const announce=record.status==='published' && input.announce===true;
+  if(input.pingEveryone===true && record.category==='Announcement') record.pingEveryone=true;
+  if(input.pingChangelogRole===true && record.category==='Changelog') record.pingChangelogRole=true;
+  if(input.discordSummary!=null || announce) record.discordSummary=text(input.discordSummary,1000,announce && record.category!=='Changelog');
+  return announce;
+}
+
+async function submitAnnouncement(env,slug) {
+  try { return await deliverAnnouncement(env,slug); }
+  catch { return 'status_unavailable'; }
+}
+
+async function saveRecord(context,input,actor){
+  const db=context.env.COMMUNITY_DB;
   const record=staffRecord(input,actor),revision=input.revision??0;
   if(!Number.isInteger(revision)||revision<0)throw new Error('invalid_revision');
   if(await pollOptionsLocked(db,record))return json({error:'poll_options_locked'},409);
-  const now=new Date().toISOString();
-  const result=await db.batch(recordStatements(db,record,actor,revision,now));
+  const announce=prepareAnnouncement(input,record);
+  if(announce && new URL(context.request.url).origin!=='https://enthusia.info') return json({error:'production_only'},403);
+  return writeRecord(context.env,record,actor,revision,announce);
+}
+async function writeRecord(env,record,actor,revision,announce){
+  const db=env.COMMUNITY_DB, now=new Date().toISOString();
+  const statements=recordStatements(db,record,actor,revision,now);
+  if(announce) statements.push(queueAnnouncement(db,record,actor,now));
+  const result=await db.batch(statements);
   if(!result[0].meta.changes)return json({error:'revision_conflict'},409);
-  return json({...record,revision:revision+1,updatedAt:now});
+  const discordDelivery=announce ? await submitAnnouncement(env,record.slug) : undefined;
+  return json({...record,revision:revision+1,updatedAt:now,discordDelivery});
 }
 async function poll(db,slug,request,actor){
   const row=decodeRow(await db.prepare("SELECT payload,revision,updated_at FROM community_records WHERE kind='polls' AND slug=? AND status='published'").bind(slug).first());
@@ -106,12 +137,13 @@ async function ingest(db,request,env){
   const cleanup=db.prepare('DELETE FROM community_nonces WHERE occurred_at<?').bind(new Date(Date.now()-86400000).toISOString());
   let statements;
   if(input.kind==='sales'){
-    statements=[legacySalesFence(db),...salesStatements(db,input),clearSalesFenceAssertions(db)];
+    statements=salesStatements(db,input);
   }else{
     const snapshot=projectSnapshot(input.kind,input);
     statements=[snapshotStatement(db,input.kind,snapshot,now)];
   }
-  try{const result=await db.batch([first,...statements,cleanup]);if(input.kind!=='sales'&&!result[1].meta.changes)return json({error:input.kind==='guildquests'?'stale_quest_snapshot':'stale_snapshot'},409);}catch(error){if(String(error).includes('UNIQUE'))return json({error:'producer_replay'},409);throw error;}
+  try{const batch=[first,...statements,cleanup];const result=input.kind==='sales'
+    ?await writeLegacySalesBatch(db,batch):await db.batch(batch);if(input.kind!=='sales'&&!result[1].meta.changes)return json({error:input.kind==='guildquests'?'stale_quest_snapshot':'stale_snapshot'},409);}catch(error){if(String(error).includes('UNIQUE'))return json({error:'producer_replay'},409);throw error;}
   return json({ok:true,received:input.items.length});
 }
 // SQLite has no timezone database. Apply modern US daylight-saving boundaries
@@ -122,11 +154,13 @@ const salesCoverageComplete = false;
 
 async function stallOfTheWeek(db, category) {
   const week = marketWeekKey(new Date(), -1);
-  const result = await db.prepare(`SELECT stall_id AS name, owner_name AS ownerName,
+  const hasReviewedAwards = await db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='market_weekly_stall_awards'").first();
+  const result = hasReviewedAwards ? await db.prepare(`SELECT stall_id AS name, owner_name AS ownerName,
     representative_uuid AS representativeUuid FROM market_weekly_stall_awards
-    WHERE week=? AND category=?`).bind(week, category).first();
+    WHERE week=? AND category=?`).bind(week, category).first() : null;
   if (result != null) return json({week, coverageComplete:true, winner:result.name == null ? null : result},
     200, {'cache-control':'no-store'});
+  if (!await hasMarketAwardStorage(db)) return json({week, coverageComplete:false, winner:null}, 200, {'cache-control':'no-store'});
   const [start, end] = marketWeekRange(week);
   const cutoff = new Date(Date.now()-15*60000).toISOString();
   const automatic = await db.prepare(`WITH qualified AS (
@@ -226,18 +260,26 @@ const notFound = () => json({error:'not_found'},404);
 async function adminRoute(context, parts, dependencies) {
   const {request,env} = context, db = env.COMMUNITY_DB;
   let actor;
-  try { actor = await dependencies.editor(request,env); }
+  const delivery = parts.length===4 && parts[1]==='discord-delivery' && parts[2]==='news';
+  const publishing = delivery || parts.length===2 && ['session','news','changelog','news-media'].includes(parts[1]);
+  try { actor = await dependencies.editor(request,env,publishing); }
   catch { return json({error:'authentication_required'},401); }
   if (!actor) return json({error:'editor_role_required'},403);
+  if(delivery) {
+    const slug=identifier(parts[3]);
+    if(request.method==='GET') return json({status:await deliveryStatus(db,slug)});
+    if(new URL(request.url).origin!=='https://enthusia.info') return json({error:'production_only'},403);
+    return json({status:await deliverAnnouncement(env,slug,true)});
+  }
   if (parts[1]==='session' && request.method==='GET') {
-    return json({editor:true,name:actor.name??'Staff',rank:actor.rank??'Staff'});
+    return json({editor:true,avatarUrl:actor.avatarUrl,name:actor.name??'Staff',rank:actor.rank??'Staff'});
   }
   if(parts.length===2 && parts[1]==='news-media' && request.method==='POST') return uploadNewsMedia(request,env,actor);
   if (parts.length!==2 || !CONTENT_KINDS.has(parts[1])) return notFound();
   if (request.method==='GET') return recordList(db,parts[1],true);
   const input = JSON.parse(await body(request));
   if (input.kind!==parts[1]) return json({error:'invalid_kind'},400);
-  return saveRecord(db,input,actor);
+  return saveRecord(context,input,actor);
 }
 
 async function linkedActor(context, dependencies) {
@@ -311,7 +353,8 @@ async function publicRoute(context, parts) {
 
 async function routeCommunity(context, parts, dependencies) {
   switch (parts[0]) {
-    case 'news-media': return parts.length===2 && context.request.method==='GET' ? readNewsMedia(context.request,context.env,parts[1],dependencies.editor) : notFound();
+    case 'news-media': return parts.length===2 && context.request.method==='GET'
+      ? readNewsMedia(context.request,context.env,parts[1],(request,env)=>dependencies.editor(request,env,true)) : notFound();
     case 'ingest':
       return parts.length===1 && context.request.method==='POST'
         ? ingest(context.env.COMMUNITY_DB,context.request,context.env) : notFound();

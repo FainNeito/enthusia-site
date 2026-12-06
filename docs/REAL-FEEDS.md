@@ -320,3 +320,10 @@ Apply community migration `0003_weekly_stall_awards.sql` before rolling out the 
 Apply migration 0004 before enabling the updated worker. The authenticated producer supplies sale-time owner and representative identities and a coverage interval on a drained terminal page. The worker writes attribution, checkpoint, and coverage in one fenced batch. Each award uses the last closed New York week. Rented stall IDs are grouped by owner UUID to prevent turnover from combining two owners' sales. The latest counted sale supplies the name and representative for the winning owner.
 
 Start at a verified capture boundary pinned to the producer generation. No sale or award is inferred for earlier weeks. A missing or stale terminal page, incomplete archive, or generation in reconciliation keeps automatic awards pending. Staff-reviewed entries from migration 0003 still take precedence. Rotate the generation and reconcile before resuming after a restore, downgrade, or capture interruption. The price tracker continues to use the existing price feed, including eligible guild sales from the upgraded producer.
+
+Apply the reviewed-awards and automatic-awards migrations before starting a
+verified weekly capture window. The public endpoint reports pending until
+the required tables and verified coverage exist. Prior sales can appear in
+price history before the awards migration, and those sales have no automatic
+award attribution. Keep an affected week pending unless its attribution is
+reconciled or a reviewed result is recorded.

@@ -4,10 +4,11 @@ function directoryHeaders(env){
   if(env.CF_ACCESS_CLIENT_ID&&env.CF_ACCESS_CLIENT_SECRET){headers['CF-Access-Client-Id']=env.CF_ACCESS_CLIENT_ID;headers['CF-Access-Client-Secret']=env.CF_ACCESS_CLIENT_SECRET;}
   return headers;
 }
-function directoryRequest(env) {
-  if (!env.GUILDS_DIRECTORY_API_URL || !env.GUILDS_API_BEARER) return null;
+export function guildDirectoryRequest(env) {
+  const endpoint=env.GUILDS_DIRECTORY_API_URL || env.GUILDS_DIRECTORY_DEFAULT_URL;
+  if (!endpoint || !env.GUILDS_API_BEARER) return null;
   try {
-    const url=new URL(env.GUILDS_DIRECTORY_API_URL);
+    const url=new URL(endpoint);
     if(url.protocol!=='https:'||url.username||url.password)return null;
     return {url,headers:directoryHeaders(env)};
   } catch {return null;}
@@ -43,22 +44,33 @@ function acceptDirectoryPage(data,state){
   state.offset=expected;return 'next';
 }
 async function fetchDirectoryPage(request,fetchImpl){
-  const response=await fetchImpl(request.url.toString(),{headers:request.headers,redirect:'error',signal:globalThis.AbortSignal.timeout(5000)});
-  if(!response.ok)throw new Error('directory_unavailable');
+  const response=await fetchImpl(request.url.toString(),{headers:request.headers,redirect:'manual',signal:globalThis.AbortSignal.timeout(5000)});
+  if(!response.ok)throw new Error('upstream_http_'+response.status);
   return response.json();
 }
 export async function readLiveGuildDirectory(env,fetchImpl=fetch){
-  const request=directoryRequest(env);if(!request)return null;
+  const request=guildDirectoryRequest(env);
+  if(!request){
+    if(env.GUILDS_DIRECTORY_API_URL || env.GUILDS_DIRECTORY_DEFAULT_URL)console.warn('Guild directory credentials or configuration unavailable');
+    return null;
+  }
   const state={entries:[],ids:new Set(),offset:0,revision:null,total:null,generatedAt:null};
   try {
     for(let page=0;page<20;page++){
       request.url.searchParams.set('offset',String(state.offset));request.url.searchParams.set('limit','50');
       if(state.revision!==null)request.url.searchParams.set('revision',state.revision);
       const status=acceptDirectoryPage(await fetchDirectoryPage(request,fetchImpl),state);
-      if(status==='invalid')return null;
+      if(status==='invalid'){
+        console.warn('Guild directory returned an inconsistent page');
+        return null;
+      }
       if(status==='complete')return {entries:state.entries,generatedAt:state.generatedAt};
     }
-  } catch {return null;}
+  } catch (error) {
+    const httpStatus=/^upstream_http_(\d{3})$/.exec(error?.message)?.[1];
+    console.warn('Guild directory request failed', {httpStatus:httpStatus??null, category:error?.name==='TimeoutError'?'timeout':'upstream'});
+    return null;
+  }
   return null;
 }
 function validPlayerBoard(data){

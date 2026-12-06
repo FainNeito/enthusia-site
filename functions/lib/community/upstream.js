@@ -1,4 +1,5 @@
 import { SNAPSHOT_KINDS, projectSnapshot,validateSale } from './contracts.js';
+import { guildDirectoryRequest } from '../live-guild-directory.js';
 const MAX_BYTES=150000;
 function configuration(kind,env) {
   if(!SNAPSHOT_KINDS.has(kind)&&kind!=='sales'&&kind!=='player_guilds')return null;
@@ -29,7 +30,12 @@ async function boundedJson(response) {
 }
 export async function readCommunityUpstream(kind,env,fetchImpl=fetch,now=Date.now()) {
   if(kind==='sales')return null;
-  const config=configuration(kind,env);if(!config)return null;
+  let config=configuration(kind,env);
+  if(kind==='guildquests' && !env.COMMUNITY_GUILDQUESTS_API_URL) {
+    const guilds=guildDirectoryRequest(env);
+    if(guilds) config={url:new URL('/api/community/guildquests',guilds.url),headers:guilds.headers};
+  }
+  if(!config)return null;
   try {
     const response=await fetchImpl(config.url,{method:'GET',headers:config.headers,
       redirect:'error',signal:globalThis.AbortSignal.timeout(5000)});
@@ -84,6 +90,7 @@ function salesAccessHeaders(env) {
 }
 
 const salesGenerationPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const salesRecordingPattern=/^market-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export async function readSalesV2(env,fetchImpl=fetch,now=Date.now(),expectedGeneration=null,cursor=null) {
   const config=configuration('sales',env);
   const accessHeaders=salesAccessHeaders(env);
@@ -101,7 +108,9 @@ export async function readSalesV2(env,fetchImpl=fetch,now=Date.now(),expectedGen
     if(input.nextCursor!==null&&(typeof input.nextCursor!=='string'||!/^\d{1,19}$/.test(input.nextCursor)))return null;
     if(input.nextCursor!==null&&BigInt(input.nextCursor)<=BigInt(cursor))return null;
     const checkpointCursor=salesCheckpoint(input,cursor);
-    if(checkpointCursor===null||input.items.some(row=>row.direction!=='SELL'||row.currency!=='RAW_GOLD'))return null;
+    if(input.checkpointCursor===undefined||checkpointCursor===null)return null;
+    if(input.items.some(row=>row?.direction!=='SELL'||row.currency!=='RAW_GOLD'||
+      typeof row.id!=='string'||!salesRecordingPattern.test(row.id)))return null;
     const awardCoverage = Object.hasOwn(input, 'awardCoverage') ? readAwardCoverage(input.awardCoverage, now) : undefined;
     if (input.nextCursor !== null && awardCoverage) return null;
     const items = input.items.map(row => ({...validateSale(row, now), awardOwner: readAwardOwner(row.awardOwner)}));

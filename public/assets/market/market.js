@@ -299,9 +299,11 @@
     root.querySelectorAll("canvas[data-guild-banner]:not([data-banner-loading])").forEach(canvas=>{canvas.dataset.bannerLoading="true";drawGuildBanner(canvas,JSON.parse(canvas.dataset.guildBanner)).then(()=>canvas.dataset.bannerRendered="true").catch(()=>canvas.closest(".owner-image")?.remove())});
   }
   const ownerType = owner => owner.type === "PLAYER" ? "Player" : owner.type === "GUILD" ? "Guild" : "Unowned";
+  const coordinateLabel = location => `X ${location.x}, Y ${location.y}, Z ${location.z}`;
+  const coordinateValue = location => `${location.x} ${location.y} ${location.z}`;
   function locationMarkup(location, compact = false) {
     if (!location || ![location.x, location.y, location.z].every(Number.isFinite)) return `<span class="coordinates unavailable">Coordinates unavailable</span>`;
-    const value = `X ${location.x}, Y ${location.y}, Z ${location.z}`;
+    const value = coordinateLabel(location);
     const copyValue = `${location.x} ${location.y} ${location.z}`;
     return `<span class="coordinates${compact ? " compact" : ""}"><span>${esc(value)}</span><button class="copy-coordinates" data-copy="${esc(copyValue)}" aria-label="Copy coordinates ${esc(value)}">Copy</button></span>`;
   }
@@ -598,15 +600,57 @@
   }
 
   function openBuilding(building) {
-    if (!snapshot) return;
     closeInspector(); hideMobileResults(); filterFields.classList.remove("open"); state.mobileStack = [{type: "building", id: building.id}]; selectMap(building.id);
-    if (building.stallIds.length === 1) return openStall(adapter.getStall(building.stallIds[0]), null);
+    if (snapshot && building.stallIds.length === 1) return openStall(adapter.getStall(building.stallIds[0]), null);
     state.drawerBuilding = building; state.drawerMode = "building"; renderBuildingDrawer(); showDrawer();
   }
   function showDrawer() { el.drawer.hidden = false; el.backdrop.hidden = false; if (isMobile()) activateSheet("details", el.drawer, state.drawerBuilding?.label || el.title.textContent, "normal", el.viewport); else requestAnimationFrame(() => selectOne("#drawer-close").focus()); }
   function closeDrawer() { closeInspector(); hideMobileResults(); el.drawer.hidden = true; el.drawer.classList.remove("mobile-sheet-active"); el.backdrop.hidden = true; state.drawerMode = null; state.drawerBuilding = null; state.highlightShop = null; state.mobileStack = []; state.searchReturn = false; selectMap(null); }
   function renderBuildingDrawer() {
     const building = state.drawerBuilding;
+    if (!snapshot) {
+      el.kicker.textContent = "Market building";
+      el.title.textContent = building.label;
+      el.summary.textContent = "Purchase sign locations";
+      el.back.hidden = true;
+      const notice = document.createElement("p");
+      notice.textContent = "Live shop and rent data is temporarily unavailable.";
+      const groups = document.createElement("div");
+      groups.className = "building-stall-groups";
+      for (const floor of building.floors) {
+        const section = document.createElement("section");
+        section.className = "stall-group";
+        const title = document.createElement("h3");
+        title.textContent = floor.name;
+        section.append(title);
+        for (const id of floor.stallIds) {
+          const stall = layout.stalls.find(entry => entry.id === id);
+          const row = document.createElement("div");
+          const name = document.createElement("strong");
+          name.textContent = displayStall(id);
+          row.append(name);
+          for (const sign of stall.purchaseSigns) {
+            const coordinates = document.createElement("span");
+            coordinates.className = "coordinates";
+            const label = document.createElement("span");
+            label.textContent = coordinateLabel(sign);
+            const copy = document.createElement("button");
+            copy.type = "button";
+            copy.className = "copy-coordinates";
+            copy.textContent = "Copy";
+            copy.dataset.copy = coordinateValue(sign);
+            copy.setAttribute("aria-label", "Copy coordinates " + label.textContent);
+            coordinates.append(label, copy);
+            row.append(coordinates);
+          }
+          section.append(row);
+        }
+        groups.append(section);
+      }
+      el.content.replaceChildren(notice, groups);
+      bindCopy(el.content);
+      return;
+    }
     const totalShops = building.stallIds.reduce((sum, id) => sum + (adapter.getStall(id)?.shops.length || 0), 0);
     const multipleFloors = building.floors.length > 1;
     el.kicker.textContent = "Market building"; el.title.textContent = building.label; el.summary.textContent = `${building.stallIds.length} stalls · ${totalShops} shops`; el.back.hidden = true;
@@ -872,7 +916,7 @@
     state.matching = snapshot ? new Set(snapshot.stalls.filter(matchesFilters).map(stall => stall.id)) : new Set(layout.stalls.map(stall => stall.id));
     for (const stall of layout.stalls) stallElements.get(stall.id).classList.toggle("filtered", !state.matching.has(stall.id));
     for (const building of layout.buildings) buildingElements.get(building.id).classList.toggle("filtered", !building.stallIds.some(id => state.matching.has(id)));
-    selectOne("#result-count").textContent = snapshot ? `${state.matching.size} of ${layout.stalls.length} stalls` : "Market data unavailable";
+    selectOne("#result-count").textContent = snapshot ? `${state.matching.size} of ${layout.stalls.length} stalls` : `${layout.stalls.length} stalls on the map`;
     const active = filterDefinitions.filter(({ key }) => state.filters[key] !== "ALL");
     const chips = active.map(({ key, label, selector }) => {
       const select = selectOne(selector);
@@ -986,7 +1030,7 @@
   }
   function renderConnectionStatus(status = connectionStatus) {
     connectionStatus = status;
-    const labels = {live: "Live", connecting: "Connecting", reconnecting: "Reconnecting — showing saved market data", offline: "Offline — showing saved market data", unavailable: "Market data is temporarily unavailable.", fixture: "Local fixture"};
+    const labels = {live: "Live", connecting: "Connecting", reconnecting: "Reconnecting — showing saved market data", offline: "Offline — showing saved market data", unavailable: "Live shop data is temporarily unavailable.", fixture: "Local fixture"};
     el.connection.className = `market-connection-status ${status.state}`;
     el.connection.dataset.source = status.source;
     el.connectionLabel.textContent = labels[status.state] || "Connecting";

@@ -6,12 +6,14 @@ import { runCommunitySync } from '../cloudflare/community-sync/index.js';
 import { readSalesV2 } from '../functions/lib/community/upstream.js';
 import { handleCommunity } from '../functions/lib/community/service.js';
 
-function database() {
+function database(migrated = true) {
   const sql = new DatabaseSync(':memory:');
   sql.exec(readFileSync(new URL('../migrations/community/0001_community.sql', import.meta.url), 'utf8'));
-  sql.exec(readFileSync(new URL('../migrations/community/0002_market_generation_fence.sql', import.meta.url), 'utf8'));
-  sql.exec(readFileSync(new URL('../migrations/community/0003_weekly_stall_awards.sql', import.meta.url), 'utf8'));
-  sql.exec(readFileSync(new URL('../migrations/community/0004_market_automatic_awards.sql', import.meta.url), 'utf8'));
+  if (migrated) {
+    sql.exec(readFileSync(new URL('../migrations/community/0002_market_generation_fence.sql', import.meta.url), 'utf8'));
+    sql.exec(readFileSync(new URL('../migrations/community/0003_weekly_stall_awards.sql', import.meta.url), 'utf8'));
+    sql.exec(readFileSync(new URL('../migrations/community/0004_market_automatic_awards.sql', import.meta.url), 'utf8'));
+  }
   const db = {
     prepare(query) {
       let values = [];
@@ -38,7 +40,7 @@ function database() {
 test('a conflicting sale inserted after validation does not commit the page checkpoint', async () => {
   const { sql, db } = database();
   const occurredAt = new Date(Date.now() - 60_000).toISOString();
-  const sale = { id: 'market-event', stall: 'stall12', guild: '', item: 'diamond', quantity: 1,
+  const sale = { id: 'market-4a200000-0000-4000-8000-000000000100', stall: 'stall12', guild: '', item: 'diamond', quantity: 1,
     gold: 20, occurredAt, direction: 'SELL', currency: 'RAW_GOLD' };
   const originalBatch = db.batch;
   let injected = false;
@@ -84,7 +86,7 @@ test('scheduled sales feed the public price tracker without declaring an unverif
   const env = { COMMUNITY_DB: db, COMMUNITY_SYNC_ENABLED: 'true', COMMUNITY_SALES_PROTOCOL: '2',
     COMMUNITY_SALES_API_URL: 'https://source.example/sales', COMMUNITY_SALES_API_TOKEN: 'test-token' };
   const rows = [1, 3].map((quantity, index) => ({
-    id: 'market-sale-' + index, item: 'diamond', quantity, gold: index ? 30 : 2,
+    id: 'market-4a200000-0000-4000-8000-' + String(index).padStart(12, '0'), item: 'diamond', quantity, gold: index ? 30 : 2,
     stall: 'stall12', guild: '', occurredAt: new Date(Date.now() - 8 * 86400000).toISOString(),
     direction: 'SELL', currency: 'RAW_GOLD',
   }));
@@ -157,7 +159,7 @@ test('v2 transport refuses generation drift, insecure configuration and invalid 
 test('v2 hold rejects signed legacy sales without writing a sale or consuming its nonce', async () => {
   const { sql, db } = database();
   const secret = 's'.repeat(32), time = String(Date.now()), nonce = '0123456789abcdef';
-  const payload = { kind: 'sales', items: [{ id: 'market-event', stall: 'stall12', guild: '', item: 'diamond',
+  const payload = { kind: 'sales', items: [{ id: 'market-4a200000-0000-4000-8000-000000000100', stall: 'stall12', guild: '', item: 'diamond',
     quantity: 1, gold: 20, occurredAt: new Date(Date.now() - 60_000).toISOString() }] };
   const raw = JSON.stringify(payload), encoder = new TextEncoder();
   const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
@@ -261,7 +263,7 @@ test('terminal sales pages rank each stall category only after complete coverage
   const env = {COMMUNITY_DB:db, COMMUNITY_SYNC_ENABLED:'true', COMMUNITY_SALES_PROTOCOL:'2',
     COMMUNITY_SALES_API_URL:'https://source.example/sales', COMMUNITY_SALES_API_TOKEN:'test-token'};
   const row = (n,stall,gold,awardOwner,guild='',occurredAt=start) => ({
-    id:'market-award-'+n, stall, guild, item:'redstone', quantity:1, gold, awardOwner, occurredAt,
+    id:'market-4a200000-0000-4000-8000-'+String(n).padStart(12,'0'), stall, guild, item:'redstone', quantity:1, gold, awardOwner, occurredAt,
     direction:'SELL', currency:'RAW_GOLD',
   });
   const items = [
@@ -285,4 +287,44 @@ test('terminal sales pages rank each stall category only after complete coverage
   assert.equal((await read('guild-stall-week')).winner.name,'stall69');
   sql.prepare("UPDATE market_generation_state SET mode='reconcile'").run();
   assert.equal((await read('guild-stall-week')).coverageComplete,false);
+});
+
+test('legacy writes remain usable before migration 0002 and a stale write fails across its installation', async () => {
+  const { writeLegacySalesBatch } = await import('../functions/lib/community/sales-generation-fence.js');
+  const { sql, db } = database(false);
+  const insert = id => db.prepare(`INSERT INTO market_sales (id,stall,guild,item,quantity,gold,occurred_at)
+    VALUES (?, 'stall4', '', 'diamond', 1, 2, '2026-01-01T00:00:00Z')`).bind(id);
+  assert.equal((await writeLegacySalesBatch(db, [insert('first')]))[0].meta.changes, 1);
+  assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM community_nonces').get().n, 0);
+  const batch = db.batch;
+  db.batch = statements => {
+    sql.exec(readFileSync(new URL('../migrations/community/0002_market_generation_fence.sql', import.meta.url), 'utf8'));
+    return batch(statements);
+  };
+  await assert.rejects(writeLegacySalesBatch(db, [insert('stale')]), /NOT NULL/);
+  db.batch = batch;
+  assert.equal((await writeLegacySalesBatch(db, [insert('retry')]))[0].meta.changes, 1);
+  assert.deepEqual(sql.prepare('SELECT id FROM market_sales ORDER BY id').all().map(row => row.id), ['first', 'retry']);
+});
+
+test('prices continue and weekly results remain pending before awards migrations', async () => {
+  const { sql, db } = database(false);
+  sql.exec(readFileSync(new URL('../migrations/community/0002_market_generation_fence.sql', import.meta.url), 'utf8'));
+  const generation='4a200000-0000-4000-8000-000000000001';
+  sql.prepare("INSERT INTO market_generation_state VALUES (1,?,0,'active')").run(generation);
+  const env={COMMUNITY_DB:db,COMMUNITY_SYNC_ENABLED:'true',COMMUNITY_SALES_PROTOCOL:'2',
+    COMMUNITY_SALES_API_URL:'https://source.example/sales',COMMUNITY_SALES_API_TOKEN:'test-token'};
+  const occurredAt = new Date(Date.now()-1000).toISOString();
+  const sale={id:'market-4a200000-0000-4000-8000-000000000100',stall:'stall4',guild:'',item:'diamond',
+    quantity:1,gold:2,occurredAt,direction:'SELL',currency:'RAW_GOLD',
+    awardOwner:{id:generation,name:'Owner',representative:generation}};
+  const poll=await runCommunitySync(env,async url => Response.json(url.search === '?protocol=2'
+    ? {protocol:2,generation}
+    : {protocol:2,generation,items:[sale],nextCursor:null,checkpointCursor:'1',complete:false,
+      awardCoverage:{from:occurredAt,through:new Date().toISOString()}}));
+  assert.equal(poll.results.at(-1).records,1);
+  const request = new Request('https://example.com/api/community/insights?view=stall-week');
+  const response=await handleCommunity({request,params:{path:['insights']},env});
+  assert.equal(response.status,200);
+  assert.equal((await response.json()).coverageComplete,false);
 });

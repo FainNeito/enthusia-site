@@ -54,7 +54,7 @@ test('candidate commits an authenticated discovered page with a generation-bound
   const fetchImpl = async url => {
     requests.push(url.search);
     return Response.json(url.search === '?protocol=2' ? { protocol: 2, generation } : {
-      protocol: 2, generation, items: [{ id: 'market-event', stall: 'stall12', guild: '', item: 'diamond',
+      protocol: 2, generation, items: [{ id: 'market-4a200000-0000-4000-8000-000000000100', stall: 'stall12', guild: '', item: 'diamond',
         quantity: 1, gold: 2, occurredAt: '2026-01-01T00:00:00Z', direction: 'SELL', currency: 'RAW_GOLD' }],
       nextCursor: null, checkpointCursor: '1', complete: false });
   };
@@ -89,7 +89,7 @@ test('candidate rolls back a page if reconciliation begins while its producer re
   const fetchImpl = async url => {
     if (url.search === '?protocol=2') return Response.json({ protocol: 2, generation });
     sql.prepare("UPDATE market_generation_state SET mode='reconcile',revision=2 WHERE id=1").run();
-    return Response.json({ protocol: 2, generation, items: [{ id: 'market-event', stall: 'stall12', guild: '', item: 'diamond',
+    return Response.json({ protocol: 2, generation, items: [{ id: 'market-4a200000-0000-4000-8000-000000000100', stall: 'stall12', guild: '', item: 'diamond',
       quantity: 1, gold: 2, occurredAt: '2026-01-01T00:00:00Z', direction: 'SELL', currency: 'RAW_GOLD' }],
     nextCursor: null, checkpointCursor: '1', complete: false });
   };
@@ -132,7 +132,7 @@ test('a full Market page fits the D1 request budget and replays without duplicat
     return batch(statements);
   };
   const items = Array.from({ length: 250 }, (_, index) => ({
-    id: 'market-sale-' + index, stall: 'stall12', guild: '', item: 'redstone',
+    id: 'market-4a200000-0000-4000-8000-' + String(index).padStart(12, '0'), stall: 'stall12', guild: '', item: 'redstone',
     quantity: 1, gold: 11, occurredAt: '2026-01-01T00:00:00Z', direction: 'SELL', currency: 'RAW_GOLD',
   }));
   const fetchImpl = async url => Response.json(url.search === '?protocol=2' ? { protocol: 2, generation } : {
@@ -142,4 +142,23 @@ test('a full Market page fits the D1 request budget and replays without duplicat
   assert.equal((await synchronizeSalesV2(env(db), fetchImpl)).records, 250);
   assert.equal((await synchronizeSalesV2(env(db), fetchImpl)).records, 0);
   assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM market_sales').get().n, 250);
+});
+
+
+test('v2 does not import a page with a noncanonical event ID or a missing checkpoint', async () => {
+  const { synchronizeSalesV2 } = await import('../functions/lib/community/v2-sales-sync.js');
+  const { sql, db } = database();
+  sql.prepare("INSERT INTO market_generation_state VALUES (1,?,1,'active')").run(generation);
+  const valid = { id: 'market-4a200000-0000-4000-8000-000000000100', stall: 'stall12', guild: '',
+    item: 'diamond', quantity: 1, gold: 2, occurredAt: '2026-01-01T00:00:00Z', direction: 'SELL', currency: 'RAW_GOLD' };
+  const page = { protocol: 2, generation, nextCursor: '2', checkpointCursor: '2', complete: false };
+  for (const input of [
+    { ...page, items: [valid, { ...valid, id: 'market-noncanonical' }] },
+    { ...page, checkpointCursor: undefined, items: [valid] },
+  ]) {
+    const fetchImpl = async url => Response.json(url.search === '?protocol=2' ? { protocol: 2, generation } : input);
+    assert.equal((await synchronizeSalesV2(env(db), fetchImpl)).status, 'unavailable');
+    assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM market_sales').get().n, 0);
+    assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM community_snapshots WHERE kind='sales_cursor'").get().n, 0);
+  }
 });

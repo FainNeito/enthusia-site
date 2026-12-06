@@ -17,6 +17,50 @@ function request(db,path,method='GET',payload,extra={}){
   return handleCommunity({request:new Request('https://site.example/api/community/'+path,{method,headers:{origin:'https://site.example',...extra.headers},...(payload===undefined?{}:{body:JSON.stringify(payload)})}),params:{path},env:{COMMUNITY_DB:db,...extra.env}},extra.dependencies??dependencies);
 }
 const news={kind:'news',slug:'hello',title:'Hello',body:'**Hi**',status:'draft'};
+test('configured Discord publisher can publish during a Minecraft lookup outage',async()=>{
+  const {db,sql}=database();
+  const publisherId='123456789012345678', founderRoleId='234567890123456789';
+  const now=new Date().toISOString();
+  const session={discordUserId:publisherId,avatarHash:'a'.repeat(32),username:'Publisher',globalName:null,
+    expiresAt:now,authenticatedAt:now,discordRolesCheckedAt:now,
+    guildRoleIdsJson:JSON.stringify({member:true,roleIds:[founderRoleId]})};
+  const env={
+    COMMUNITY_DB:db, NETWORK_ACCOUNT_LINKS:'true',
+    COMMUNITY_PUBLISHER_DISCORD_ID:publisherId, DISCORD_FOUNDER_ROLE_IDS:founderRoleId,
+    COMPETITIONS_DB:{prepare(query){return {bind(){return {
+      first:async()=>query.includes('FROM competition_identity_sessions')?session:null,
+      run:async()=>({meta:{changes:1}})
+    };}};}}
+  };
+  const call=(path,payload)=>{
+    const request=new Request('https://site.example/api/community/'+path,{
+      method:payload?'POST':'GET',
+      headers:{origin:'https://site.example',cookie:'__Host-enthusia_competition_session=test-session-token'},
+      ...(payload?{body:JSON.stringify(payload)}:{})
+    });
+    return handleCommunity({request,params:{path},env});
+  };
+  try {
+    const editor=await call('admin/session');
+    assert.equal(editor.status,200);
+    assert.deepEqual(await editor.json(),{editor:true,name:'Publisher',rank:'Founder',avatarUrl:'https://cdn.discordapp.com/avatars/'+publisherId+'/'+'a'.repeat(32)+'.png?size=64'});
+    for(const kind of ['news','changelog']){
+      const response=await call('admin/'+kind,{...news,kind,status:'published'});
+      assert.equal(response.status,200);
+    }
+    assert.equal(sql.prepare('SELECT actor FROM community_audit LIMIT 1').get().actor,'discord:'+publisherId);
+    assert.equal((await call('admin/roadmap')).status,401);
+
+    session.discordUserId='345678901234567890';
+    assert.equal((await call('admin/session')).status,401);
+    session.discordUserId=publisherId;
+    session.authenticatedAt=new Date(Date.now()-9*3600000).toISOString();
+    assert.equal((await call('admin/session')).status,401);
+    session.authenticatedAt=now;
+    session.guildRoleIdsJson=JSON.stringify({member:true,roleIds:[]});
+    assert.equal((await call('admin/session')).status,401);
+  } finally {sql.close();}
+});
 test('fresh guild association does not conceal stale balance and playtime in a stored profile',async()=>{
   const {db}=database();const sourceUpdatedAt=new Date(Date.now()-3600000).toISOString();
   await signed(db,{kind:'players',generatedAt:new Date().toISOString(),sourceUpdatedAt,items:[{id:'player',name:'Player',balance:42,guildsKnown:true,guildMemberships:[{id:'guild',name:'Guild'}]}]},'profile-fresh-guild-12345');
@@ -288,4 +332,89 @@ test('public player boards remain available without the optional community datab
   const response=await request(null,'players','GET',undefined,{env});
   assert.equal(response.status,200);const result=await response.json();assert.equal(result.items[0].name,'Player');assert.equal(result.limited,true);
   assert.equal((await request(null,'news')).status,503);
+});
+
+test('Discord announcement requires an opted-in publication and confirmed deliveries cannot be resent',async()=>{
+  const {db,sql}=database();
+  const originalFetch=globalThis.fetch;
+  const sends=[];
+  const avatarUrl='https://cdn.discordapp.com/avatars/123456789012345678/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png?size=64';
+  globalThis.fetch=async(url,options)=>{
+    assert.equal(new URL(url).origin,'https://discord.com');
+    assert.equal(options.redirect,'manual');
+    sends.push({url:String(url),payload:JSON.parse(options.body)});
+    return Response.json({id:'123456789012345678'});
+  };
+  const env={COMMUNITY_DB:db,COMMUNITY_DISCORD_CHANGELOG_WEBHOOK:'https://discord.com/api/webhooks/123456789012345678/test-token'};
+  const call=(path,payload,origin='https://enthusia.info')=>handleCommunity({
+    request:new Request(origin+'/api/community/'+path,{method:payload?'POST':'GET',headers:{origin},...(payload?{body:JSON.stringify(payload)}:{})}),
+    params:{path},env
+  },{...dependencies,editor:async()=>({id:'editor',name:'Fain',avatarUrl})});
+  try {
+    const article={...news,category:'Changelog',body:'## 🏠 Homes\n- Use `/home`',discordSummary:'Short summary',image:'/api/community/news-media/'+'a'.repeat(32)};
+    await call('admin/news',{...article,announce:true});
+    await call('admin/news',{...article,status:'published',revision:1});
+    assert.equal(sends.length,0);
+    const result=await call('admin/news',{...article,status:'published',announce:true,revision:2});
+    assert.equal((await result.json()).discordDelivery,'sent');
+    const [message]=sends;
+    assert.equal(new URL(message.url).searchParams.get('wait'),'true');
+    assert.equal(message.payload.content,undefined);
+    assert.deepEqual(message.payload.allowed_mentions,{parse:[]});
+    assert.equal(message.payload.embeds.length,1);
+    const [embed]=message.payload.embeds;
+    assert.equal(embed.url,'https://enthusia.info/news/hello');
+    assert.match(embed.description,/Short summary/);
+    assert.ok(embed.description.includes('**🏠 Homes**\n> • Use `/home`'));
+    assert.deepEqual(embed.footer,{text:'by Fain',icon_url:avatarUrl});
+    assert.equal(embed.image.url,'https://enthusia.info'+article.image);
+    await call('admin/news',{...article,status:'published',announce:true,revision:3});
+    await call('admin/discord-delivery/news/hello',{});
+    assert.equal(sends.length,1);
+    const preview=await call('admin/news',{...article,slug:'preview-only',status:'published',announce:true},'https://preview.pages.dev');
+    assert.equal(preview.ok,false);
+    assert.equal(sends.length,1);
+    assert.equal(sql.prepare("SELECT json_extract(payload,'$.messageId') AS id FROM community_records WHERE kind='discord_news_delivery' AND slug='hello'").get().id,'123456789012345678');
+    env.COMMUNITY_DISCORD_NEWS_WEBHOOK=env.COMMUNITY_DISCORD_CHANGELOG_WEBHOOK;
+    for(const [slug,category,pingEveryone,expected] of [
+      ['all','Announcement',true,'@everyone'],['silent','Announcement',false,undefined],
+      ['event','Event',true,undefined],['role','Changelog',true,'<@&1410343158402781195>']
+    ]){
+      const saved=await call('admin/news',{...article,slug,category,pingEveryone,pingChangelogRole:true,status:'published',announce:true});
+      assert.equal((await saved.json()).discordDelivery,'sent');
+      const {payload}=sends.at(-1);
+      assert.equal(payload.content,expected);
+      if(category!=='Changelog')assert.deepEqual(payload.allowed_mentions,{parse:expected?['everyone']:[]});
+    }
+  } finally {globalThis.fetch=originalFetch;sql.close();}
+});
+
+test('Discord retries only definitely unsent announcements and keeps the article published',async()=>{
+  const {db,sql}=database();
+  const originalFetch=globalThis.fetch;
+  const env={COMMUNITY_DB:db};
+  let sends=0,reply=()=>new Response(null,{status:429});
+  globalThis.fetch=async()=>{sends++;return reply();};
+  const call=(path,payload)=>handleCommunity({
+    request:new Request('https://enthusia.info/api/community/'+path,{method:payload?'POST':'GET',
+      headers:{origin:'https://enthusia.info'},...(payload?{body:JSON.stringify(payload)}:{})}),params:{path},env
+  },dependencies);
+  try {
+    const input={...news,status:'published',announce:true,discordSummary:'Summary'};
+    assert.equal((await (await call('admin/news',input)).json()).discordDelivery,'unconfigured');
+    assert.equal((await (await call('news')).json()).items.length,1);
+    const retry='admin/discord-delivery/news/hello';
+    env.COMMUNITY_DISCORD_NEWS_WEBHOOK='https://discord.com/api/webhooks/123456789012345678/test-token';
+    assert.equal((await (await call(retry,{})).json()).status,'rejected');
+    reply=()=>{throw new Error('transport interrupted');};
+    assert.equal((await (await call(retry,{})).json()).status,'uncertain');
+    assert.equal((await (await call(retry,{})).json()).status,'uncertain');
+    assert.equal(sends,2);
+    env.COMMUNITY_DISCORD_NEWS_WEBHOOK='https://example.com/api/webhooks/123456789012345678/test-token';
+    assert.equal((await (await call('admin/news',{...input,slug:'bad-config'})).json()).discordDelivery,'unconfigured');
+    assert.equal(sends,2);
+    assert.equal((await call('admin/news',{...input,slug:'collision',revision:1})).status,409);
+    assert.equal((await (await call('admin/discord-delivery/news/collision')).json()).status,null);
+    assert.equal((await call('discord_news_delivery')).status,404);
+  } finally {globalThis.fetch=originalFetch;sql.close();}
 });

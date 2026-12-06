@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { EXPECTED_STALL_IDS, EXPECTED_STALL_SET } from "./expected-stalls";
+import { EXPECTED_STALL_IDS, EXPECTED_STALL_SET, WINTER_MARKET_STALL_COUNT } from "./expected-stalls";
 
 const shortString = z.string().min(1).max(128);
 const isoDate = z.iso.datetime({ offset: true });
@@ -24,7 +24,7 @@ const bannerDesignSchema = z.object({
   baseColor: bannerColorSchema,
   patterns: z.array(z.object({ type: bannerPatternTypeSchema, color: bannerColorSchema }).strict()).max(6),
 }).strict();
-const publicHeadUrlSchema = z.string().url().max(2048).regex(/^https:\/\/minotar\.net\/helm\/[A-Za-z0-9._%+-]+\/96\.png$/);
+const publicHeadUrlSchema = z.string().url().max(2048).regex(/^https:\/\/(?:minotar\.net\/helm\/[A-Za-z0-9._%+-]+\/96\.png|market-api\.enthusia\.info\/v1\/player-heads\/[a-f0-9]{64}\.png)$/);
 
 const enchantmentSchema = z.object({
   id: shortString,
@@ -121,7 +121,7 @@ export const stallSchema = z.object({
       kind: z.string().min(1).max(32),
       source: z.string().min(1).max(32).nullable().optional(),
       includesOuterLayer: z.boolean().nullable().optional(),
-      url: z.string().max(2048).optional(),
+      url: z.string().max(2048).nullish(),
       banner: bannerDesignSchema.nullable().optional(),
     }).strict(),
   }).strict(),
@@ -170,12 +170,17 @@ export const fullSyncSchema = z.object({
   ...envelope,
   snapshotRevision: positive,
   generatedAt: isoDate,
-  stalls: z.array(z.object({ revision: positive, stall: stallSchema }).strict()).length(EXPECTED_STALL_IDS.length),
+  stalls: z.array(z.object({ revision: positive, stall: stallSchema }).strict()).min(WINTER_MARKET_STALL_COUNT).max(EXPECTED_STALL_IDS.length),
 }).strict().superRefine((value, ctx) => {
   const ids = value.stalls.map((entry) => entry.stall.id);
   const unique = new Set(ids);
   if (unique.size !== ids.length) ctx.addIssue({ code: "custom", message: "Duplicate stall IDs", path: ["stalls"] });
-  for (const id of EXPECTED_STALL_IDS) {
+  if (ids.length !== WINTER_MARKET_STALL_COUNT && ids.length !== EXPECTED_STALL_IDS.length) {
+    ctx.addIssue({ code: "custom", message: "Unexpected market layout size", path: ["stalls"] });
+    return;
+  }
+  for (let number = 1; number <= ids.length; number++) {
+    const id = `stall${number}`;
     if (!unique.has(id)) ctx.addIssue({ code: "custom", message: `Missing canonical stall ${id}`, path: ["stalls"] });
   }
 });

@@ -24,7 +24,7 @@ test('news ordering controls and category filtering update the actual reader wit
   const posts=[{slug:'older',title:'Older',category:'Event',date:'2024-01-01'}, {slug:'newer',title:'Newer',category:'Event',date:'2026-01-01'}, {slug:'middle',title:'Middle',category:'Announcement',date:'2025-01-01'}];
   let code=await readFile(new URL('../public/assets/exact-news.js',import.meta.url),'utf8');
   code=code.replace(/^import .*;\r?\n/gm,'').replace(/\(page===.*\n?$/,'');
-  const context={document,orderNewsPosts,api:async()=>({items:posts}),el:()=>new Node(),formattedDate:s=>s,renderMarkup:()=>{},notice:()=>{},history:{replaceState(){}},location:{hash:'',href:'https://example.test/'},navigator:{},URL,console};
+  const context={document,orderNewsPosts,api:async()=>({items:posts}),el:()=>new Node(),formattedDate:s=>s,renderMarkup:()=>{},notice:()=>{},history:{replaceState(){}},location:{hash:'',href:'https://example.test/'},navigator:{},URL,URLSearchParams,releaseHistory:()=>()=>{},console};
   await vm.runInNewContext(code+'\nreader()',context);
   assert.deepEqual(list.children.map(x=>x.dataset.slug),['newer','middle','older']);
   list.children[1].events.click();
@@ -35,4 +35,26 @@ test('news ordering controls and category filtering update the actual reader wit
   assert.deepEqual(list.children.map(x=>x.dataset.slug),['older','newer']);
   newest.events.click();
   assert.deepEqual(list.children.map(x=>x.dataset.slug),['newer','older']);
+});
+
+test('News uses the founder’s Minecraft skin while preserving the Fain byline', async () => {
+  const image = {}, rank = {};
+  const name = { parentElement: { querySelector: () => image } };
+  const document = {
+    body: { dataset: {} },
+    documentElement: { hasAttribute: () => false },
+    querySelector: selector => selector === '[data-author-name]' ? name : rank
+  };
+  const source = await readFile(new URL('../public/assets/exact-news.js', import.meta.url), 'utf8');
+  const code = source.trimEnd().replace(/^import .*;\r?\n/gm, '').replace(/\(page===.*\n?$/, '');
+  const context = vm.createContext({ document });
+  const renderAuthor = vm.runInContext(code + '\nauthor', context);
+  renderAuthor({ authorName: 'Fain', authorRank: 'Founder' });
+  assert.equal(image.src, 'https://minotar.net/helm/FainNeito/40');
+  assert.equal(name.textContent, 'Fain');
+  assert.equal(rank.textContent, 'Founder');
+  renderAuthor({ authorName: 'Fain', authorRank: 'Admin' });
+  assert.equal(image.src, 'https://minotar.net/helm/Fain/40');
+  renderAuthor({ authorName: 'FainNeito', authorRank: 'Founder' });
+  assert.equal(image.src, 'https://minotar.net/helm/FainNeito/40');
 });

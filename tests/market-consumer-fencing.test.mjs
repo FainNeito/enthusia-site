@@ -36,7 +36,7 @@ function database() {
 test('a conflicting sale inserted after validation does not commit the page checkpoint', async () => {
   const { sql, db } = database();
   const occurredAt = new Date(Date.now() - 60_000).toISOString();
-  const sale = { id: 'market-event', stall: 'stall12', guild: '', item: 'diamond', quantity: 1,
+  const sale = { id: 'market-4a200000-0000-4000-8000-000000000100', stall: 'stall12', guild: '', item: 'diamond', quantity: 1,
     gold: 20, occurredAt, direction: 'SELL', currency: 'RAW_GOLD' };
   const originalBatch = db.batch;
   let injected = false;
@@ -82,7 +82,7 @@ test('scheduled sales feed the public price tracker without declaring an unverif
   const env = { COMMUNITY_DB: db, COMMUNITY_SYNC_ENABLED: 'true', COMMUNITY_SALES_PROTOCOL: '2',
     COMMUNITY_SALES_API_URL: 'https://source.example/sales', COMMUNITY_SALES_API_TOKEN: 'test-token' };
   const rows = [1, 3].map((quantity, index) => ({
-    id: 'market-sale-' + index, item: 'diamond', quantity, gold: index ? 30 : 2,
+    id: 'market-4a200000-0000-4000-8000-' + String(index).padStart(12, '0'), item: 'diamond', quantity, gold: index ? 30 : 2,
     stall: 'stall12', guild: '', occurredAt: new Date(Date.now() - 8 * 86400000).toISOString(),
     direction: 'SELL', currency: 'RAW_GOLD',
   }));
@@ -155,7 +155,7 @@ test('v2 transport refuses generation drift, insecure configuration and invalid 
 test('v2 hold rejects signed legacy sales without writing a sale or consuming its nonce', async () => {
   const { sql, db } = database();
   const secret = 's'.repeat(32), time = String(Date.now()), nonce = '0123456789abcdef';
-  const payload = { kind: 'sales', items: [{ id: 'market-event', stall: 'stall12', guild: '', item: 'diamond',
+  const payload = { kind: 'sales', items: [{ id: 'market-4a200000-0000-4000-8000-000000000100', stall: 'stall12', guild: '', item: 'diamond',
     quantity: 1, gold: 20, occurredAt: new Date(Date.now() - 60_000).toISOString() }] };
   const raw = JSON.stringify(payload), encoder = new TextEncoder();
   const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);

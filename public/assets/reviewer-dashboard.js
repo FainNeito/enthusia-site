@@ -99,8 +99,10 @@ async function loadCompetitionStatus(revision) {
 
 async function showDashboard(access, revision) {
   if (!hasStaffTools(access)) {
-    if (access.signedOut) {
-      accessStatus.textContent = "Sign in with Discord to open the staff dashboard.";
+    if (access.staffSignInRequired || access.signedOut) {
+      accessStatus.textContent = access.staffSignInRequired
+        ? "Your staff session expired. Sign in again with Discord to restore staff access."
+        : "Sign in with Discord to open the staff dashboard.";
       signIn.href = "/api/competitions/auth/discord/start?returnTo=%2Freviewer%2F";
       signIn.hidden = false;
     } else {

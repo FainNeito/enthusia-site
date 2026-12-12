@@ -121,6 +121,22 @@ test("dashboard waits for fresh access on Refresh and restored Back", async t =>
     });
   }
 
+  await t.test("temporary authorization failure is distinct from an expired staff sign-in", async () => {
+    replies.set(accessReads[2], { authenticated: true, staff: { review: false } });
+    replies.set(session, Response.json({ error: "staff_access_temporarily_unavailable" }, { status: 503 }));
+    await refresh.click({ type: "click" });
+    reads();
+    assert.deepEqual(counts(), empty);
+    assert.match(prompt.textContent, /could not be checked.*Refresh/i);
+    assert.equal(signIn.hidden, true);
+    replies.set(session, Response.json({ error: "staff_sign_in_required" }, { status: 401 }));
+    await refresh.click({ type: "click" });
+    reads();
+    assert.deepEqual(counts(), empty);
+    assert.match(prompt.textContent, /staff session expired.*Sign in again with Discord/i);
+    assert.equal(signIn.hidden, false);
+  });
+
   replies.set(session, grant);
   replies.set(queueReads[0], { appeals: [row, row] });
   replies.set(competition, { ok: true });

@@ -198,13 +198,21 @@ async function priceHistory(db,url,priceStart,priceEnd){
   if(!url.searchParams.get('item'))return {results:[]};
   return db.prepare(`SELECT substr(occurred_at,1,10) AS day,item,SUM(gold)/SUM(quantity) AS price,SUM(quantity) AS quantity FROM market_sales WHERE occurred_at>=? AND occurred_at<=? AND item=? GROUP BY day,item ORDER BY day`).bind(priceStart,priceEnd,url.searchParams.get('item')??'').all();
 }
-async function insights(db,url){
+async function marketHallResponse(db,bucket){
+  const [hall,stats]=await Promise.all([reviewedMarketAwards(db),mirrorRow(bucket,'market-cards')]);
+  if(stats)hall.cards=JSON.parse(stats.payload).items;
+  return json(hall);
+}
+async function insights(db,url,bucket){
   const view = url.searchParams.get('view');
-  if (view === 'stall-hall') return json(await reviewedMarketAwards(db));
+  if (view === 'stall-hall') return marketHallResponse(db,bucket);
   if (view === 'stall-week') return stallOfTheWeek(db, 'player');
   if (view === 'guild-stall-week') return stallOfTheWeek(db, 'guild');
   if (view === 'lifetime-sales') return json(await readLifetimeSales(db,url.searchParams));
   if (view === 'leaderboard') return json(await readMarketLeaderboard(db,url.searchParams));
+  return salesInsights(db,url,view);
+}
+async function salesInsights(db,url,view){
   const [start,end]=marketWeekRange(url.searchParams.get('week'));
   const mode=url.searchParams.get('mode')==='guild'?'guild':'stall';
   const now=Date.now(), before=days=>new Date(now-days*86400000).toISOString();
@@ -472,7 +480,7 @@ async function routeCommunity(context, parts, dependencies) {
     case 'polls': return pollRoute(context,parts,dependencies);
     case 'alerts': return alertsRoute(context,parts,dependencies);
     case 'insights':
-      return context.request.method==='GET' ? marketSummary(context.env.EVENTS_DATA,context.request,()=>insights(context.env.COMMUNITY_DB,new URL(context.request.url))) : notFound();
+      return context.request.method==='GET' ? marketSummary(context.env.EVENTS_DATA,context.request,()=>insights(context.env.COMMUNITY_DB,new URL(context.request.url),context.env.EVENTS_DATA)) : notFound();
     default: return publicRoute(context,parts);
   }
 }

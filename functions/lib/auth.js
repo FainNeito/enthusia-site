@@ -1,13 +1,12 @@
 import { isCanonicalUuid } from "./validation.js";
 import { getCompetitionIdentitySession, SESSION_TTL_SECONDS } from "./competitions/identity.js";
-import { refreshDiscordRoleSnapshot } from "./competitions/discord-role-refresh.js";
+import { DiscordRoleRefreshUnavailable, refreshDiscordRoleSnapshot } from "./competitions/discord-role-refresh.js";
 
 import { NetworkAccountLookupError } from "./competitions/network-accounts.js";
 
 const encoder = new TextEncoder();
 const DISCORD_ROLE_MAX_AGE_MS = 60 * 60 * 1000;
 export class StaffDiscordSignInRequired extends Error {}
-export class StaffSessionUnavailable extends Error {}
 
 const DISCORD_STAFF_LOGIN_MAX_AGE_MS = 8 * 60 * 60 * 1000;
 const DISCORD_STAFF_ROLE_BINDINGS = Object.freeze([
@@ -204,7 +203,7 @@ export async function authenticateRequest(request, env, verifier = verifyAccessJ
       }
     } catch (error) {
       discordError = error instanceof NetworkAccountLookupError
-        ? error : new StaffSessionUnavailable("Staff session store unavailable");
+        ? error : new DiscordRoleRefreshUnavailable("Stored Discord staff roles are unavailable");
       // Access authentication remains available while the Discord session store is unavailable.
     }
   }

@@ -2,7 +2,7 @@ import { connectOwnerLinks } from './deep-link.js?v=profile-links';
 import { priceVerdict,describeMapPrices } from './exact-prices.js?v=map-prices';
 import { findMarketItem } from './exact-items.js';
 import { api,el } from '../community-dom.js?v=compact-market';
-import { marketPage,marketHistoryModel,applyMarketHistory,marketMovers,marketMoverField,marketHall,historyPosition,nearestHistoryIndex,previousMarketWinner,marketWeeklyFeature,marketStallId,marketStallLabel } from './history-model.js?v=compact-market';
+import { marketRankingLoader,marketPage,marketHistoryModel,applyMarketHistory,marketMovers,marketMoverField,marketHall,historyPosition,nearestHistoryIndex,previousMarketWinner,marketWeeklyFeature,marketStallId,marketStallLabel } from './history-model.js?v=refresh-sales';
 import { drawMarketShareCard,weeklyCard } from './share-card.js?v=card-logo';
 import { drawHistoryChart } from './history-chart.js';
 import { marketDayKey,marketWeekKey,marketWeekStart } from './eastern-week.js?v=market-periods';
@@ -28,17 +28,12 @@ async function loadHistory(item){
   }catch(error){window.EnthusiaMarketDesignHistoryError?.(item,error.message);}
   finally{item.loading=false;}
 }
-function installLiveLoaders(current){
+function installLiveLoaders(loadRanking){
   window.EnthusiaMarketDesignLoadLeaderboard=(period,date,mode)=>{
-    if(period==='week' && mode==='stall' && date===current.week.slice(0,10) && Number.isInteger(current.recordedSales)){
-      return Promise.resolve({period,mode,leaders:current.leaders,coverageComplete:false,
-        recordedSales:current.recordedSales,attributedSales:current.attributedSales});
-    }
-    const params=new URLSearchParams({view:'leaderboard',period,mode});
-    if(date)params.set('date',date);
-    return api('insights?'+params);
+    return loadRanking(period,date,mode);
   };
   window.EnthusiaMarketDesignLoadHistory=loadHistory;
+
 }
 async function loadGuildBanners() {
   const { items } = await api('guilds', { signal: AbortSignal.timeout(5000) });
@@ -90,7 +85,7 @@ async function start(){
       if(current.stale)document.getElementById('mi-title')?.after(el('p',{role:'status',text:'Showing sales and prices saved on '+new Date(current.asOf).toLocaleString()+'.'}));
       model.weeklyAward=weeklyAward;
       model.weeklyHall=weeklyHall;
-      installLiveLoaders(current);
+      installLiveLoaders(marketRankingLoader(current,api,marketWeekKey));
       for(const label of document.querySelectorAll('.mi-head .h7'))label.textContent='30d change';
       for(const label of document.querySelectorAll('.mi-head .hs'))label.textContent='Recorded days';
       const notes=document.querySelectorAll('#price-tracker .mi-note');
@@ -98,7 +93,7 @@ async function start(){
     }
     window.EnthusiaMarketDesignModel=model;
     model.guildBanner = guildBannerLookup();
-    const script=document.createElement('script');const view=new URL('./exact-view.js',import.meta.url);view.searchParams.set('v','compact-market');script.src=view.href;document.body.append(script);
+    const script=document.createElement('script');const view=new URL('./exact-view.js',import.meta.url);view.searchParams.set('v','refresh-sales');script.src=view.href;document.body.append(script);
   }catch(error){for(const id of ['mi-strip','mi-winner','mi-week','mi-rows','mi-detail'])document.getElementById(id)?.replaceChildren(el('p',{class:'mi-empty',role:'status',text:error.message}));}
 }
 start();

@@ -14,9 +14,11 @@ const statusFilter = document.querySelector("#status");
 const searchInput = document.querySelector("#review-search");
 const refreshButton = document.querySelector("#refresh");
 const queueStatus = document.querySelector("#reviewer-status");
+const moreButton = document.querySelector("#load-more-appeals");
 const signIn = document.querySelector("#reviewer-appeals-sign-in");
-let loadedAppeals = [];
-let canReopen = false;
+const cards = new WeakMap();
+let queue = null;
+let pending = null;
 
 const statusNames = Object.freeze({
   OPEN: "Open",
@@ -331,7 +333,7 @@ function actionRecords(appeals) {
   return new Set([...byId.values()].filter(Boolean));
 }
 
-function appealCard(appeal, actionable) {
+function appealCard(appeal, actionable, canReopen) {
   const article = element("article", "card reviewer-appeal-card");
   const status = text(appeal.status, "UNKNOWN").toUpperCase();
   const header = element("header", "reviewer-card-header");
@@ -369,7 +371,7 @@ function appealCard(appeal, actionable) {
   return article;
 }
 
-function filteredAppeals() {
+function filteredAppeals(loadedAppeals) {
   const search = searchInput.value.trim().toLowerCase();
   if (!search) return loadedAppeals;
   return loadedAppeals.filter((appeal) => [
@@ -382,71 +384,180 @@ function filteredAppeals() {
   ].some((value) => String(value ?? "").toLowerCase().includes(search)));
 }
 
-function renderQueue() {
-  const appeals = filteredAppeals();
-  const records = actionRecords(loadedAppeals);
-  root.replaceChildren(...appeals.map(appeal => appealCard(appeal, records.has(appeal))));
-  if (searchInput.value.trim()) {
-    queueStatus.textContent = `${appeals.length} of ${loadedAppeals.length} appeal${loadedAppeals.length === 1 ? "" : "s"}`;
-  } else {
-    queueStatus.textContent = appeals.length === 1 ? "1 appeal" : `${appeals.length} appeals`;
+// Preserve drafts on the original record only. A duplicate UUID invalidates
+// its controls; a permission downgrade removes just the reopen form.
+function queueCard(appeal, actionable, canReopen) {
+  const cached = cards.get(appeal);
+  if (cached?.actionable === actionable) {
+    if (!canReopen && cached.reopen) {
+      cached.reopen.remove();
+      cached.reopen = null;
+    }
+    return cached.card;
   }
-  if (!appeals.length) root.append(element("div", "card reviewer-empty", "No appeals match this filter."));
+  const card = appealCard(appeal, actionable, canReopen);
+  const lifecycle = card.querySelector(".reviewer-lifecycle");
+  const reopen = lifecycle?.dataset.reviewLifecycle === "reopen" ? lifecycle : null;
+  cards.set(appeal, { card, actionable, reopen });
+  return card;
 }
 
-let queueRevision = 0;
-async function load() {
-  const revision = ++queueRevision;
-  if (signIn) signIn.hidden = true;
-  queueStatus.textContent = "Loading appeals…";
-  root.setAttribute("aria-busy", "true");
-  refreshButton.disabled = true;
-  try {
-    const response = await fetch(`/api/reviewer/appeals?status=${encodeURIComponent(statusFilter.value)}`, {
-      credentials: "same-origin",
-      headers: { accept: "application/json" }
-    });
-    if (revision !== queueRevision) return;
-    if (!response.ok) {
-      const failure = [401, 503].includes(response.status) ? await response.json().catch(() => null) : null;
-      if (revision !== queueRevision) return;
-      loadedAppeals = [];
-      root.replaceChildren();
-      if (response.status === 401 && failure?.error === "staff_sign_in_required") {
-        queueStatus.textContent = "Your staff session expired. Sign in again with Discord to restore Appeals.";
-        if (signIn) {
-          signIn.href = "/api/competitions/auth/discord/start?returnTo=%2Freviewer%2Fappeals.html";
-          signIn.hidden = false;
-        }
-      } else if (response.status === 503 && failure?.error === "staff_access_temporarily_unavailable") {
-        queueStatus.textContent = "Staff access could not be checked. Use Refresh to try again.";
-      } else {
-        queueStatus.textContent = [401, 403].includes(response.status)
-          ? "Your account is not authorized to review appeals."
-          : "Appeals could not be loaded. Use Refresh to try again.";
-      }
-      return;
+function renderQueue(page) {
+  const visible = filteredAppeals(page.rows);
+  const records = actionRecords(page.rows);
+  const nodes = visible.map(row => queueCard(row, records.has(row), page.canReopen));
+  // Do not detach a focused editor if the page arrived while staff were typing.
+  const retained = Array.from(root.children).every((card, index) => card === nodes[index]);
+  if (retained) root.append(...nodes.slice(root.children.length));
+  else root.replaceChildren(...nodes);
+  const count = searchInput.value.trim() ? `${visible.length} of ${page.rows.length}` : page.rows.length;
+  queueStatus.textContent = `${count} loaded appeal${page.rows.length === 1 ? "" : "s"}.${page.cursor ? " More available." : ""}`;
+  if (!visible.length) root.append(element("div", "card reviewer-empty", "No loaded appeals match this filter."));
+}
+
+function validCursorToken(value) {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-";
+  return typeof value === "string" && value.length > 0 && value.length <= 128
+    && [...value].every(character => alphabet.includes(character));
+}
+
+function checkedCursor(cursor, seen) {
+  if (cursor === undefined || cursor === null) return null;
+  if (!validCursorToken(cursor) || seen.has(cursor)) {
+    throw new Error("Invalid appeal cursor");
+  }
+  seen.add(cursor);
+  return cursor;
+}
+
+function readPage(payload, previous) {
+  const rows = Array.isArray(payload) ? payload : payload?.appeals;
+  if (!Array.isArray(rows) || rows.some(row => !row || typeof row !== "object" || Array.isArray(row))) {
+    throw new Error("Invalid appeal list");
+  }
+  const seen = new Set(previous?.seen);
+  const cursor = checkedCursor(payload.nextCursor, seen);
+  return { rows: previous ? previous.rows.concat(rows) : rows, cursor, seen,
+    canReopen: payload.canReopen === true && previous?.canReopen !== false };
+}
+
+function clearQueue(message) {
+  queue = null;
+  root.replaceChildren();
+  moreButton.hidden = true;
+  queueStatus.textContent = message;
+}
+
+function displayPage(page, previous) {
+  renderQueue(page);
+  queue = page;
+  moreButton.textContent = "Load more appeals";
+  if (previous && document.activeElement === moreButton) {
+    const first = filteredAppeals(page.rows.slice(previous.rows.length))[0];
+    if (first || !page.cursor) {
+      const target = first ? cards.get(first).card : queueStatus;
+      target.tabIndex = -1;
+      target.focus();
     }
-    const payload = await response.json();
-    if (revision !== queueRevision) return;
-    const rows = Array.isArray(payload) ? payload : payload.appeals ?? [];
-    loadedAppeals = rows.filter(row => row && typeof row === "object");
-    canReopen = payload.canReopen === true;
-    renderQueue();
+  }
+  moreButton.hidden = !page.cursor;
+}
+
+function appealQuery(previous) {
+  const status = ["ALL", ...Object.keys(statusNames)].find(key => key === statusFilter.value);
+  if (!status) throw new Error("Invalid appeal status");
+  const params = new URLSearchParams({ status });
+  if (previous) {
+    if (!validCursorToken(previous.cursor)) throw new Error("Invalid appeal cursor");
+    params.set("cursor", previous.cursor);
+  }
+  return params.toString();
+}
+
+function requestPage() {
+  const endpoint = new URL("/api/reviewer/appeals", document.location.origin);
+  // startLoad clears the queue on refresh and retains it only for pagination.
+  endpoint.search = appealQuery(queue);
+  const request = new Request(endpoint, {
+    mode: "same-origin", credentials: "same-origin", redirect: "manual",
+    headers: { accept: "application/json" }, signal: pending.signal
+  });
+  const target = new URL(request.url);
+  if (target.origin !== document.location.origin || target.pathname !== "/api/reviewer/appeals") {
+    throw new Error("Unexpected appeal endpoint");
+  }
+  return fetch(request);
+}
+
+function showLogin() {
+  clearQueue("Your staff session expired. Sign in again with Discord to restore Appeals.");
+  if (!signIn) return;
+  signIn.href = "/api/competitions/auth/discord/start?returnTo=%2Freviewer%2Fappeals.html";
+  signIn.hidden = false;
+}
+
+async function pageFailure(response, signal) {
+  const failure = [401, 503].includes(response.status) ? await response.json().catch(() => null) : null;
+  if (signal.aborted) return;
+  if (response.status === 401 && failure?.error === "staff_sign_in_required") return showLogin();
+  if (response.status === 503 && failure?.error === "staff_access_temporarily_unavailable") {
+    clearQueue("Staff access could not be checked. Use Refresh to try again.");
+    return;
+  }
+  if (![401, 403].includes(response.status)) throw new Error("Appeals unavailable");
+  clearQueue("Your account is not authorized to review appeals.");
+}
+
+async function fetchPage(previous, signal) {
+  const response = await requestPage();
+  if (signal.aborted) return;
+  if (response.type === "opaqueredirect" || response.redirected) {
+    clearQueue("Your account is not authorized to review appeals.");
+    return;
+  }
+  if (!response.ok) return pageFailure(response, signal);
+  const payload = await response.json();
+  if (!signal.aborted) displayPage(readPage(payload, previous), previous);
+}
+
+function startLoad(append) {
+  if (signIn) signIn.hidden = true;
+  pending?.abort();
+  pending = new AbortController();
+  if (append) moreButton.textContent = "Loading more…";
+  else clearQueue("Loading appeals…");
+  root.setAttribute("aria-busy", "true");
+  moreButton.setAttribute("aria-disabled", "true");
+  refreshButton.disabled = !append;
+  return pending.signal;
+}
+
+async function load(previous = null) {
+  const signal = startLoad(Boolean(previous));
+  try {
+    await fetchPage(previous, signal);
   } catch {
-    if (revision !== queueRevision) return;
-    loadedAppeals = [];
-    root.replaceChildren();
-    queueStatus.textContent = "The appeal service is not responding. Use Refresh to try again.";
+    if (signal.aborted) return;
+    if (previous) {
+      moreButton.textContent = "Retry loading more";
+      queueStatus.textContent = "More appeals could not be loaded. Try again.";
+    } else {
+      clearQueue("The appeal service is not responding. Use Refresh to try again.");
+    }
   } finally {
-    if (revision === queueRevision) {
+    if (!signal.aborted) {
+      pending = null;
       root.setAttribute("aria-busy", "false");
+      moreButton.setAttribute("aria-disabled", "false");
       refreshButton.disabled = false;
     }
   }
 }
 
-refreshButton.addEventListener("click", load);
-statusFilter.addEventListener("change", load);
-searchInput.addEventListener("input", renderQueue);
+refreshButton.addEventListener("click", () => load());
+statusFilter.addEventListener("change", () => load());
+moreButton.addEventListener("click", () => {
+  if (!pending && queue?.cursor) return load(queue);
+});
+searchInput.addEventListener("input", () => { if (queue) renderQueue(queue); });
 load();

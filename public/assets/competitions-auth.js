@@ -52,7 +52,7 @@
     panel = el("section", "competition-account-panel card");
     panel.setAttribute("aria-live", "polite");
     const tabs = document.querySelector(".competition-detail-tabs");
-    if(document.querySelector('#exact-detail-head')){
+    if(document.querySelector('#exact-detail-overview')){
       panel.hidden=!tabs?.querySelector('[data-tab="my-submission"].is-active');main.append(panel);
       document.addEventListener('click',event=>{const tab=event.target.closest?.('[data-tab]');if(tab)panel.hidden=tab.dataset.tab!=='my-submission';});
     }else if (tabs?.parentNode) tabs.parentNode.insertBefore(panel, tabs);

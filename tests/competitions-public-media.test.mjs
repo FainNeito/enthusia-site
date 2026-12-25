@@ -11,7 +11,7 @@ test("competition detail uses the integrated entry viewer instead of duplicate m
   const html = await readFile(detailUrl, "utf8");
   assert.doesNotMatch(html, /competitions-public-media\.js/);
   const detail = await readFile(new URL("../public/assets/competitions.js", import.meta.url), "utf8");
-  assert.match(detail, /showEntryDialog/);
+  assert.match(detail, /openEntry/);
 });
 
 test("public media enhancement is valid JavaScript and uses approved submission-media URLs only", async () => {

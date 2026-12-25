@@ -1,7 +1,7 @@
 import { playerSkinUrl } from './player-skin-url.js';
 import { initParticipant } from './competitions-participant-v2.js?v=4';
-import { exactDetailHead, exactDetailStage, exactDetailOverview } from './exact-detail.js?v=entry2';
-import { renderExactFeatured, renderExactGrid } from './exact-competition-catalog.js';
+import { exactDetailOverview } from './exact-detail.js?v=entry3';
+import { detailStage, entryCard, hero as competitionHero, openEntry, renderCatalog } from './competitions-view.js';
 const API_ROOT = "/api/competitions";
 
 function text(value, fallback = "") {
@@ -30,6 +30,17 @@ function stateLabel(state) {
     ARCHIVED: "Archived"
   })[state] ?? state;
 }
+
+const STANDARD_RULES = Object.freeze([
+  ["Submit original work", "Your entry must be created by you and the teammates listed on the entry. Credit every person who made a meaningful contribution."],
+  ["Enter accurate information", "Titles, descriptions, participant names, guild details, and screenshots must honestly represent the submitted entry."],
+  ["Protect private information", "Remove coordinates, waypoints, private chat, hidden base locations, personal information, and anything else that should not be published."],
+  ["Keep content appropriate", "Entries may not contain harassment, hate, sexual or graphic material, advertisements, staff impersonation, or content that breaks the main server rules."],
+  ["Follow the deadline", "The entry and all required changes must be submitted before the published deadline. Staff cannot promise extensions for late or incomplete work."],
+  ["Respect review decisions", "Staff may request changes, deny an entry that does not meet the rules, or remove an approved entry if a problem is discovered later."],
+  ["Do not manipulate voting", "Do not use alternate accounts, coordinated vote trading, pressure, rewards, or other methods intended to manipulate community voting or judging."],
+  ["One identity per role", "Use your linked Minecraft identity. Owners, main participants, judges, and guild members are subject to the eligibility restrictions shown for the competition."]
+]);
 
 const STAGE_COPY = Object.freeze({
   UPCOMING: ["Getting ready", "Read the brief and plan your entry before submissions open."],
@@ -141,132 +152,7 @@ function renderStagePanel(competition, { includeSchedule = true } = {}) {
   return wrapper;
 }
 
-function detailHref(slug) {
-  return `detail.html?competition=${encodeURIComponent(slug)}`;
-}
-
-function accent(competition) {
-  return competition.config?.appearance?.accent || "#ff8a00";
-}
-
-function bannerMediaId(competition) {
-  const value = competition.config?.appearance?.bannerImageId;
-  return typeof value === "string" && /^[0-9a-f-]{36}$/i.test(value) ? value.toLowerCase() : null;
-}
-
-function bannerMediaUrl(competition) {
-  const id = bannerMediaId(competition);
-  return id ? `${API_ROOT}/media/${encodeURIComponent(id)}` : null;
-}
-
-function bannerImage(competition, className, alt = "") {
-  const url = bannerMediaUrl(competition) ?? new URL("./screenshots/slide-01.webp", import.meta.url).href;
-  const image = document.createElement("img");
-  image.className = className;
-  image.src = url;
-  image.alt = alt;
-  image.loading = "lazy";
-  image.decoding = "async";
-  image.referrerPolicy = "same-origin";
-  image.addEventListener("error", () => { image.src = new URL("./enthusia-logo-v2.png", import.meta.url).href; }, { once: true });
-  return image;
-}
-
-function competitionCard(competition) {
-  const article = document.createElement("article");
-  article.className = "competition-card";
-  article.style.setProperty("--competition-accent", accent(competition));
-
-  const image = bannerImage(competition, "competition-card-banner", "");
-  const body = document.createElement("div");
-  body.className = "competition-card-body";
-
-  const meta = document.createElement("span");
-  meta.className = "competition-card-context";
-  meta.textContent = competition.category;
-
-  const heading = document.createElement("h3");
-  heading.textContent = competition.title;
-  const summary = document.createElement("p");
-  summary.textContent = text(competition.config?.public?.summary, "Open the competition for details.");
-  const link = document.createElement("a");
-  link.className = "competition-card-link";
-  link.href = detailHref(competition.slug);
-  link.textContent = competition.lifecycleState === "COMPLETED" || competition.lifecycleState === "ARCHIVED"
-    ? "View results"
-    : "View competition";
-
-  body.append(meta, heading, summary, link);
-  if (image) article.append(image);
-  article.append(body);
-  return article;
-}
-
-function currentCompetitions(competitions) {
-  const priorities = new Map([
-    ["SUBMISSIONS_OPEN", 1],
-    ["VOTING", 2],
-    ["JUDGING", 3],
-    ["REVIEW", 4],
-    ["RESULTS_READY", 5],
-    ["UPCOMING", 6]
-  ]);
-  return competitions
-    .filter((competition) => priorities.has(competition.lifecycleState))
-    .sort((a, b) => priorities.get(a.lifecycleState) - priorities.get(b.lifecycleState));
-}
-
-function renderFeatured(root, competition) {
-  if (!competition) {
-    const empty = document.createElement("div");
-    empty.className = "competition-empty";
-    empty.textContent = "There is no active competition right now. Check upcoming competitions below.";
-    root.replaceChildren(empty);
-    return;
-  }
-
-  const feature = document.createElement("article");
-  feature.className = "competition-featured";
-  feature.style.setProperty("--competition-accent", accent(competition));
-  const media = bannerImage(competition, "competition-featured-banner", "");
-  if (media) feature.classList.add("has-banner");
-
-  const copy = document.createElement("div");
-  copy.className = "competition-featured-copy";
-  const kicker = document.createElement("p");
-  kicker.className = "competitions-kicker";
-  kicker.textContent = stateLabel(competition.lifecycleState);
-  const heading = document.createElement("h2");
-  heading.textContent = competition.title;
-  const summary = document.createElement("p");
-  summary.textContent = text(competition.config?.public?.summary, "Open the competition for full details.");
-  const link = document.createElement("a");
-  link.className = "competition-primary-action";
-  link.href = detailHref(competition.slug);
-  link.textContent = "Open competition";
-  copy.append(kicker, heading, summary, link);
-
-  if (media) feature.append(media);
-  feature.append(copy, renderStagePanel(competition, { includeSchedule: false }));
-  root.classList.remove("competition-loading");
-  root.replaceChildren(feature);
-}
-
-function renderGrid(root, competitions, emptyMessage) {
-  if (!competitions.length) {
-    const empty = document.createElement("div");
-    empty.className = "competition-empty";
-    empty.textContent = emptyMessage;
-    root.replaceChildren(empty);
-    return;
-  }
-  root.replaceChildren(...competitions.map(competitionCard));
-}
-
 async function loadCatalog() {
-  const featured = document.querySelector("#featuredCompetition");
-  const upcoming = document.querySelector("#upcomingCompetitions");
-  const history = document.querySelector("#competitionHistory");
   try {
     const response = await fetch(API_ROOT, {
       credentials: "same-origin",
@@ -274,33 +160,13 @@ async function loadCatalog() {
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.error || `HTTP ${response.status}`);
-    const competitions = Array.isArray(payload.competitions) ? payload.competitions : [];
-    const [primary, ...others] = currentCompetitions(competitions);
-    const exact = document.body.hasAttribute("data-exact-catalog");
-    if (exact) {
-      renderExactFeatured(featured, primary);
-      renderExactGrid(upcoming, others);
-      renderExactGrid(history, competitions.filter(c => ["COMPLETED", "ARCHIVED"].includes(c.lifecycleState)), true);
-      return;
-    }
-    renderFeatured(featured, primary);
-    renderGrid(
-      upcoming,
-      others,
-      "No additional competitions are currently scheduled."
-    );
-    renderGrid(
-      history,
-      competitions.filter((competition) => ["COMPLETED", "ARCHIVED"].includes(competition.lifecycleState)),
-      "Completed competition history will appear here permanently."
-    );
+    renderCatalog(Array.isArray(payload.competitions) ? payload.competitions : [], STANDARD_RULES);
   } catch {
-    const error = document.createElement("div");
-    error.className = "competition-error";
-    error.textContent = "Competitions are temporarily unavailable.";
-    featured.replaceChildren(error);
-    upcoming.replaceChildren();
-    history.replaceChildren();
+    const error = document.createElement("p");
+    error.setAttribute("role", "status");
+    error.textContent = "Competitions are temporarily unavailable. Try again later.";
+    document.querySelector("#competitionHistory").replaceChildren(error);
+    document.querySelector("#featuredCompetition [role=status]").textContent = "Competitions are temporarily unavailable.";
   }
 }
 
@@ -356,7 +222,7 @@ function renderOverview(root, payload) {
     const members = document.createElement("div"); members.className = "competition-winner-members"; members.dataset.count = String(playerNames.length); members.style.setProperty("--winner-columns", String(Math.min(3, Math.max(1, playerNames.length))));
     for (const playerName of playerNames) { const member = document.createElement("div"); member.className = "competition-winner-member"; const skin = document.createElement("img"); skin.src = playerSkinUrl(playerName,180,"body"); skin.alt = `${playerName} Minecraft skin`; const name = document.createElement("strong"); name.textContent = playerName; member.append(skin, name); members.append(member); }
     intro.append(teamLabel); copy.append(intro);
-    const view = document.createElement("button"); view.type = "button"; view.className = "competition-primary-action"; view.textContent = "View winning entry"; view.addEventListener("click", () => showEntryDialog(payload.submissions, winnerEntry?.id)); copy.append(view);
+    const view = document.createElement("button"); view.type = "button"; view.className = "competition-primary-action"; view.textContent = "View winning entry"; view.addEventListener("click", () => openEntry(payload.submissions, winnerEntry?.id)); copy.append(view);
     if (members.children.length) winner.append(members); winner.append(copy); summary.append(winner); section.append(dates, summary);
   }
 
@@ -376,85 +242,10 @@ function renderOverview(root, payload) {
   root.append(section);
 }
 
-function participantLabel(participant) {
-  const role = ({ OWNER: "Owner", MAIN: "Main", HELPER: "Helper", GUILD_WORKER: "Guild worker" })[participant.role] ?? participant.role;
-  return `${participant.playerName} · ${role}`;
-}
-
 function participantNames(entry) {
   const names = [...new Set((entry?.participants ?? []).map((participant) => participant.playerName).filter(Boolean))];
   if (!names.length && entry?.ownerName) names.push(entry.ownerName);
   return names;
-}
-
-function openImageLightbox(images, selectedIndex, title) {
-  let imageIndex = selectedIndex;
-  const dialog = document.createElement("dialog");
-  dialog.className = "competition-image-lightbox";
-  const frame = document.createElement("div");
-  frame.className = "competition-image-lightbox-frame";
-  const render = () => {
-    const image = document.createElement("img");
-    image.src = images[imageIndex].url;
-    image.alt = `${title}, image ${imageIndex + 1} of ${images.length}`;
-    const close = document.createElement("button");
-    close.type = "button";
-    close.className = "competition-image-lightbox-close";
-    close.setAttribute("aria-label", "Close enlarged image");
-    close.textContent = "×";
-    close.addEventListener("click", () => dialog.close());
-    const controls = document.createElement("div");
-    controls.className = "competition-image-lightbox-controls";
-    const previous = document.createElement("button");
-    previous.type = "button";
-    previous.className = "competition-back-link";
-    previous.textContent = "← Previous";
-    previous.disabled = imageIndex === 0;
-    previous.addEventListener("click", () => { imageIndex -= 1; render(); });
-    const count = document.createElement("span");
-    count.textContent = `${imageIndex + 1} of ${images.length}`;
-    const next = document.createElement("button");
-    next.type = "button";
-    next.className = "competition-back-link";
-    next.textContent = "Next →";
-    next.disabled = imageIndex === images.length - 1;
-    next.addEventListener("click", () => { imageIndex += 1; render(); });
-    controls.append(previous, count, next);
-    frame.replaceChildren(close, image, controls);
-  };
-  dialog.append(frame);
-  document.body.append(dialog);
-  dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
-  dialog.addEventListener("close", () => dialog.remove(), { once: true });
-  render();
-  dialog.showModal();
-}
-
-function showEntryDialog(submissions, selectedId) {
-  const entries = Array.isArray(submissions) ? submissions : [];
-  let entryIndex = Math.max(0, entries.findIndex((entry) => entry.id === selectedId));
-  const dialog = document.createElement("dialog");
-  dialog.className = "competition-entry-dialog";
-  const view = document.createElement("div"); view.className = "competition-entry-view";
-  const close = document.createElement("button"); close.type = "button"; close.className = "competition-entry-dialog-close"; close.setAttribute("aria-label", "Close entry"); close.textContent = "×"; close.addEventListener("click", () => dialog.close());
-  const render = () => {
-    const entry = entries[entryIndex]; if (!entry) { dialog.close(); return; }
-    const header = document.createElement("header");
-    const type = document.createElement("p"); type.className = "competitions-kicker"; type.textContent = entry.entryType;
-    const heading = document.createElement("h2"); heading.textContent = entry.title;
-    const description = document.createElement("p"); description.textContent = entry.description;
-    header.append(type, heading, description);
-    const members = document.createElement("div"); members.className = "competition-entry-members";
-    for (const participant of entry.participants ?? []) { const item = document.createElement("div"); item.className = "competition-entry-member"; const head = document.createElement("img"); head.src = playerSkinUrl(participant.playerName,64); head.alt = `${participant.playerName} Minecraft head`; const details = document.createElement("span"); const name = document.createElement("strong"); name.textContent = participant.playerName; const role = document.createElement("small"); role.textContent = participantLabel(participant).split(" · ").at(-1); details.append(name, role); item.append(head, details); members.append(item); }
-    const media = document.createElement("div"); media.className = "competition-entry-gallery";
-    const images = entry.images ?? [];
-    images.forEach((item, index) => { const button = document.createElement("button"); button.type = "button"; button.setAttribute("aria-label", `Enlarge image ${index + 1}`); const image = document.createElement("img"); image.src = item.url; image.alt = `${entry.title}, image ${index + 1} of ${images.length}`; button.append(image); button.addEventListener("click", () => openImageLightbox(images, index, entry.title)); media.append(button); });
-    const recordNav = document.createElement("div"); recordNav.className = "competition-entry-record-nav";
-    const previousEntry = document.createElement("button"); previousEntry.className = "competition-back-link"; previousEntry.textContent = "← Previous entry"; previousEntry.disabled = entryIndex === 0; previousEntry.addEventListener("click", () => { entryIndex--; render(); });
-    const nextEntry = document.createElement("button"); nextEntry.className = "competition-back-link"; nextEntry.textContent = "Next entry →"; nextEntry.disabled = entryIndex === entries.length - 1; nextEntry.addEventListener("click", () => { entryIndex++; render(); }); recordNav.append(previousEntry, nextEntry);
-    view.replaceChildren(close, header); if (members.children.length) view.append(members); view.append(media, recordNav);
-  };
-  dialog.append(view); document.body.append(dialog); dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); }); dialog.addEventListener("close", () => dialog.remove(), { once: true }); render(); dialog.showModal();
 }
 
 function warmEntryImages(entry, limit = 3) {
@@ -494,44 +285,9 @@ function renderEntries(root, payload) {
   const completed = ["COMPLETED", "ARCHIVED"].includes(payload.competition.lifecycleState);
   const placements = new Map((payload.results ?? []).map((result) => [result.submissionId, result.placement]));
   const grid = document.createElement("div");
-  grid.className = "submission-grid";
+  grid.className = "cv-grid";
   const orderedSubmissions = [...submissions].sort((a, b) => (placements.get(a.id) ?? 999) - (placements.get(b.id) ?? 999));
-  for (const submission of orderedSubmissions) {
-    const card = document.createElement("article");
-    card.className = "submission-card is-clickable";
-    const placement = completed ? placements.get(submission.id) : null;
-    if (placement && placement <= 3) card.classList.add("is-podium", `is-place-${placement}`);
-    card.tabIndex = 0;
-    card.setAttribute("role", "button");
-    const preview = document.createElement("img");
-    preview.className = "submission-card-cover";
-    preview.src = submission.coverImageUrl || new URL("./screenshots/slide-01.webp", import.meta.url).href;
-    preview.alt = submission.coverImageUrl ? `${submission.title} cover image` : "Placeholder competition entry image";
-    const type = document.createElement("span");
-    type.className = "competition-badge";
-    type.textContent = submission.entryType;
-    const heading = document.createElement("h3");
-    heading.textContent = submission.title;
-    const names = document.createElement("p");
-    names.className = "submission-player-names";
-    names.textContent = participantNames(submission).join(" · ");
-    const description = document.createElement("p");
-    description.textContent = submission.description;
-    card.append(preview, type, heading, names, description);
-    if (placement && placement <= 3) { const place = document.createElement("span"); place.className = "submission-podium-mark"; place.textContent = placementLabel(placement); card.append(place); }
-    if (submission.staffEdited) {
-      const edited = document.createElement("span");
-      edited.className = "staff-edited-label";
-      edited.textContent = "Edited by staff";
-      card.append(edited);
-    }
-    card.addEventListener("click", (event) => { if (!event.target.closest("button,a")) showEntryDialog(submissions, submission.id); });
-    card.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); showEntryDialog(submissions, submission.id); } });
-    card.addEventListener("pointerenter", () => warmEntryImages(submission), { once: true });
-    card.addEventListener("focus", () => warmEntryImages(submission), { once: true });
-    card.addEventListener("pointerdown", () => warmEntryImages(submission), { once: true });
-    grid.append(card);
-  }
+  grid.append(...orderedSubmissions.map((entry) => entryCard(entry, { entries: orderedSubmissions, place: completed ? placements.get(entry.id) ?? 0 : 0 })));
   section.append(grid);
   root.append(section);
 }
@@ -574,8 +330,8 @@ function resultCard(result, submissions, competition, podium = false) {
     edited.textContent = "Edited by staff";
     card.append(edited);
   }
-  card.addEventListener("click", (event) => { if (!event.target.closest("button,a")) showEntryDialog(submissions, result.submissionId); });
-  card.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); showEntryDialog(submissions, result.submissionId); } });
+  card.addEventListener("click", (event) => { if (!event.target.closest("button,a")) openEntry(submissions, result.submissionId); });
+  card.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openEntry(submissions, result.submissionId); } });
   card.addEventListener("pointerenter", () => warmEntryImages(entry), { once: true });
   card.addEventListener("focus", () => warmEntryImages(entry), { once: true });
   card.addEventListener("pointerdown", () => warmEntryImages(entry), { once: true });
@@ -654,7 +410,7 @@ function rankRewardDuration(reward) {
 
 function rankRewardIcon(rank) {
   const style = rankRewardStyle(rank);
-  return style === "devotee" ? "../assets/competitions/reward-rank-devotee.png?v=1" : style === "avid" ? "../assets/competitions/reward-rank-avid.png?v=1" : rewardIcon({ rewardType: "RANK" });
+  return style === "default" ? rewardIcon({ rewardType: "RANK" }) : `../assets/tag-${style}.png`;
 }
 
 function showRewardDetailDialog(reward, iconUrl) {
@@ -744,17 +500,7 @@ function renderRulesTab(root, competition) {
   const heading = document.createElement("h2"); heading.textContent = `Rules for ${competition.title}`;
   const intro = document.createElement("p"); intro.textContent = "These rules apply specifically to this competition. The main server rules still apply everywhere.";
   const rules = document.createElement("div"); rules.className = "competition-rules-list";
-  const standard = [
-    ["Submit original work", "Your entry must be created by you and the teammates listed on the entry. Credit every person who made a meaningful contribution."],
-    ["Enter accurate information", "Titles, descriptions, participant names, guild details, and screenshots must honestly represent the submitted entry."],
-    ["Protect private information", "Remove coordinates, waypoints, private chat, hidden base locations, personal information, and anything else that should not be published."],
-    ["Keep content appropriate", "Entries may not contain harassment, hate, sexual or graphic material, advertisements, staff impersonation, or content that breaks the main server rules."],
-    ["Follow the deadline", "The entry and all required changes must be submitted before the published deadline. Staff cannot promise extensions for late or incomplete work."],
-    ["Respect review decisions", "Staff may request changes, deny an entry that does not meet the rules, or remove an approved entry if a problem is discovered later."],
-    ["Do not manipulate voting", "Do not use alternate accounts, coordinated vote trading, pressure, rewards, or other methods intended to manipulate community voting or judging."],
-    ["One identity per role", "Use your linked Minecraft identity. Owners, main participants, judges, and guild members are subject to the eligibility restrictions shown for the competition."]
-  ];
-  standard.forEach(([title, body], index) => { const item = document.createElement("section"); const number = document.createElement("span"); number.textContent = String(index + 1).padStart(2, "0"); const copy = document.createElement("div"); const h3 = document.createElement("h3"); h3.textContent = title; const p = document.createElement("p"); p.textContent = body; copy.append(h3, p); item.append(number, copy); rules.append(item); });
+  STANDARD_RULES.forEach(([title, body], index) => { const item = document.createElement("section"); const number = document.createElement("span"); number.textContent = String(index + 1).padStart(2, "0"); const copy = document.createElement("div"); const h3 = document.createElement("h3"); h3.textContent = title; const p = document.createElement("p"); p.textContent = body; copy.append(h3, p); item.append(number, copy); rules.append(item); });
   const specific = text(competition.config?.public?.rules);
   section.append(kicker, heading, intro);
   if (specific) { const callout = document.createElement("div"); callout.className = "competition-rules-document"; const label = document.createElement("strong"); label.textContent = "Additional rules for this competition"; const body = document.createElement("p"); body.textContent = specific; callout.append(label, body); section.append(callout); }
@@ -823,28 +569,6 @@ async function loadDetail() {
 
     const shell = document.createElement("article");
     shell.className = "competition-detail-shell";
-    const hero = document.createElement("header");
-    hero.className = "competition-detail-hero";
-    hero.style.setProperty("--competition-accent", accent(competition));
-
-    const heroBanner = bannerImage(competition, "competition-detail-banner", "");
-    if (heroBanner) {
-      hero.classList.add("has-banner");
-      hero.append(heroBanner);
-    }
-
-    const heroCopy = document.createElement("div");
-    heroCopy.className = "competition-detail-hero-copy";
-    const kicker = document.createElement("p");
-    kicker.className = "competitions-kicker";
-    kicker.textContent = `${stateLabel(competition.lifecycleState)} · ${competition.category}`;
-    const heading = document.createElement("h1");
-    heading.textContent = competition.title;
-    const summary = document.createElement("p");
-    summary.textContent = text(competition.config?.public?.summary, "Competition details");
-    heroCopy.append(kicker, heading, summary);
-    hero.append(heroCopy);
-
     const tabs = document.createElement("nav");
     tabs.className = "competition-detail-tabs";
     tabs.setAttribute("aria-label", "Competition sections");
@@ -877,12 +601,22 @@ async function loadDetail() {
     if (competition.config?.judging?.enabled) renderJudges(content, payload);
     if (completed && payload.results?.length) renderResults(content, payload);
 
-    if(document.querySelector('#exact-detail-head')){
-      const body=document.createElement('section');body.className='s-cream exact-detail-body';const inner=document.createElement('div');inner.className='exact-detail-inner';inner.append(exactDetailStage(competition,tabs),tabs,content);body.append(inner);shell.append(exactDetailHead(competition),body);
-    }else shell.append(hero, tabs, content);
+    const body = document.createElement("section");
+    body.className = "s-cream exact-detail-body";
+    const inner = document.createElement("div");
+    inner.className = "exact-detail-inner";
+    const back = document.createElement("a");
+    back.className = "btn btn-dark competition-back-link";
+    back.href = "index.html";
+    back.textContent = "‹ All competitions";
+    inner.append(...detailStage(competition, tabs), tabs, content);
+    body.append(inner);
+    shell.append(competitionHero(competition, [back]), body);
     root.classList.remove("competition-loading");
     root.replaceChildren(shell);
     setupTabs(tabs, content);
+    // A finished competition opens on its results.
+    tabs.querySelector('[data-tab="results"]')?.click();
     void initParticipant(slug, { tabs, content }, payload);
   } catch {
     const error = document.createElement("div");

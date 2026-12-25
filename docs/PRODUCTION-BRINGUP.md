@@ -42,7 +42,8 @@ Automated moderation is not configured. `COMPETITIONS_STAFF_REVIEW=true` lets
 players submit competition text and images for staff review without it. That
 content is stored as `REVIEW`, stays private and becomes public only after a
 staff member approves the revision they opened. Set it to `false` to block
-submissions again. When `OPENAI_API_KEY` is configured the setting has no
+submissions again; already queued manual checks still require exact-revision
+readback and staff approval. When `OPENAI_API_KEY` is configured the setting has no
 effect, and failed or unavailable checks block the entry.
 
 The signed network account endpoints are active in EnthusiaStaff Velocity:

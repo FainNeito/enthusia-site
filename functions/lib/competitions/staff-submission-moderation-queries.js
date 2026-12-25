@@ -48,6 +48,23 @@ const moderateOwnedSubmissionTemplate1Sql = `
         AND competition_id = ?
         AND removed_at IS NULL
         AND (? IS NULL OR revision = ?)
+        AND (
+          ? = 0
+          OR ? IS NOT NULL
+          OR (
+            NOT EXISTS (
+              SELECT 1 FROM moderation_checks check_record
+              WHERE check_record.submission_id = submissions.id
+                AND check_record.outcome = 'REVIEW'
+            )
+            AND NOT EXISTS (
+              SELECT 1 FROM submission_images image
+              WHERE image.submission_id = submissions.id
+                AND image.removed_at IS NULL
+                AND image.moderation_state = 'REVIEW'
+            )
+          )
+        )
         AND status = ?
         AND status IN (__ENTHUSIA_SQL_PART_0__)
         AND EXISTS (

@@ -105,6 +105,13 @@ test("an unscreened entry stays private until staff approve the revision they sa
   assert.equal((await review(player, { action: "APPROVE", expectedRevision: revision })).status, 401);
   assert.equal((await review(staff, { action: "APPROVE" })).status, 400);
   assert.equal((await review(staff, { action: "APPROVE", expectedRevision: revision - 1 })).status, 409);
+  // A queued manual review is still fenced if configuration changes.
+  for (const switched of [{ COMPETITIONS_STAFF_REVIEW: "false" }, { OPENAI_API_KEY: "synthetic" }]) {
+    const switchedEnv = { ...env, ...switched };
+    const response = await reviewEntry({ env: switchedEnv, params: { id: ID, submissionId: submission.id }, request: post(staff, { action: "APPROVE" }) });
+    assert.equal(response.status, 400, await response.clone().text());
+    assert.equal((await response.json()).error, "expected_revision_required");
+  }
   const approved = await review(staff, { action: "APPROVE", expectedRevision: revision });
   assert.equal(approved.status, 200, await approved.clone().text());
 

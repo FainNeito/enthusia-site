@@ -275,8 +275,25 @@ async function updateSubmissionModeration(context, resolved, input) {
   if (parsed.response) return parsed.response;
   const { action, expectedRevision } = parsed.decision;
   // Staff are the only check here, so they must approve exactly what they saw.
-  if (action === "APPROVE" && staffReviewEnabled(context.env) && expectedRevision === null) {
-    return json({ error: "expected_revision_required" }, 400);
+  if (action === "APPROVE" && expectedRevision === null) {
+    if (staffReviewEnabled(context.env)) {
+      return json({ error: "expected_revision_required" }, 400);
+    }
+    // Entries queued during manual screening still need a revision after the
+    // mode is disabled or an automated moderation key is added.
+    try {
+      const db = context.env.COMPETITIONS_DB;
+      const [checks, images] = await Promise.all([
+        listStaffSubmissionModerationChecks(db, resolved.submissionId),
+        listSubmissionImages(db, resolved.submissionId)
+      ]);
+      if (checks.some((check) => check.outcome === "REVIEW")
+        || images.some((image) => image.moderationState === "REVIEW")) {
+        return json({ error: "expected_revision_required" }, 400);
+      }
+    } catch {
+      return json({ error: "submission_readiness_unavailable" }, 503);
+    }
   }
   if (expectedRevision !== null && expectedRevision !== resolved.submission.revision) {
     return json({ error: "submission_revision_conflict" }, 409);

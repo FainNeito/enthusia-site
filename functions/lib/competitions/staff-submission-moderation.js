@@ -172,6 +172,8 @@ function moderationDecisionStatement(database, decision, policy, placeholders){
       decision.competitionId,
       nullable(decision.expectedRevision),
       nullable(decision.expectedRevision),
+      policy.requiresReadiness,
+      nullable(decision.expectedRevision),
       decision.previousStatus,
       ...policy.allowedCurrent,
       policy.configVersion,

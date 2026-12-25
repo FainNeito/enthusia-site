@@ -471,7 +471,7 @@ const ago = time => { const minutes = Math.floor((Date.now() - Date.parse(time))
 let told = [true, ''];
 function tell(shops, lost) {
   told = [shops, lost]; const now = SAMPLE ? 'Shops as of ' + day(feed.when) + '.' : { live: 'Live, ' + ago(wire.updatedAt) + '.', reconnecting: 'Reconnecting. Showing the last shops we have.', offline: 'You are offline. Showing the last shops we have.', unavailable: 'Live shops are unavailable right now. The map still shows every stall.' }[wire.state] ?? '';
-  status.textContent = lost + (shops ? now : ''); status.hidden = !status.textContent; status.classList.toggle('live', !SAMPLE && shops && wire.state === 'live');
+  status.textContent = lost + (shops ? now : ''); status.hidden = !status.textContent; status.toggleAttribute('data-live', !SAMPLE && shops && wire.state === 'live');
 }
 /* With the shop feed down, the map and the signs still help people find a stall. */
 const signsOnly = () => read({ stalls: map.stalls.map(stall => ({ id: stall.id, floor: stall.floor, unknown: true, owner: { type: 'NONE', name: '' }, members: [], shops: [], location: stall.purchaseSigns[0] })) });

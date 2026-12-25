@@ -1,5 +1,5 @@
 /* Achievements: every goal in one searchable wall, a player's own progress, and the tags they unlock.
-   Definitions come from achievements.json, exported from the server's own plugins; new ones in the live feed join them. */
+Definitions come from achievements.json, exported from the server's own plugins; new ones in the live feed join them. */
 import { api, el } from './community-dom.js';
 import { icon, body, number } from './page-kit.js';
 import { rankTag } from './rank-tag.js';
@@ -21,12 +21,14 @@ function state(item) {
   if (!mine) return null;
   if (item.k) return mine.keys ? { done: mine.keys.has(item.k) } : null;
   if (!item.q || mine[item.q[0]] == null) return null;
-  const [what, goal] = item.q, have = mine[what]; return { done: have >= goal, part: Math.min(1, have / goal), text: UNIT[what](have) + ' / ' + UNIT[what](goal) };
+  const [what, goal] = item.q, have = mine[what], format = UNIT[what]; if (typeof format !== 'function' || !Object.hasOwn(UNIT, what)) return null; return { done: have >= goal, part: Math.min(1, have / goal), text: format(have) + ' / ' + format(goal) };
 }
 function tile(item) {
-  const now = state(item), share = item.k && players ? 100 * item.c / players : null;
+  const completionRate = () => (item.k && players ? 100 * item.c / players : null);
+  const now = state(item), share = completionRate();
   const rows = [el('b', { text: item.n }), el('small', { text: item.d })];
-  if (item.t || item.p) rows.push(el('span', { class: 'mv-pay' }, [...(item.t ?? []).map(id => { const pick = el('button', { type: 'button', class: 'mv-try', title: 'Try this tag on', 'aria-label': 'Try on the tag ' + tags.get(id).m.map(run => run[0]).join('') }, [drawTag(tags.get(id))]); pick.addEventListener('click', () => { wear(tags.get(id)); show(one('stage')); }); return pick; }), ...(item.p ?? []).map(text => el('i', { text }))]));
+  const addProgress = () => (rows.push(el('span', { class: 'mv-pay' }, [...(item.t ?? []).map(id => { const pick = el('button', { type: 'button', class: 'mv-try', title: 'Try this tag on', 'aria-label': 'Try on the tag ' + tags.get(id).m.map(run => run[0]).join('') }, [drawTag(tags.get(id))]); pick.addEventListener('click', () => { wear(tags.get(id)); show(one('stage')); }); return pick; }), ...(item.p ?? []).map(text => el('i', { text }))])));
+  if (item.t || item.p) addProgress();
   if (share !== null) rows.push(el('small', { class: 'mv-share', text: (share < 1 ? 'Under 1' : Math.round(share)) + '% of players have it' }));
   if (now?.done) rows.push(el('em', { text: 'Reached' })); else if (now?.text) { const bar = el('i', { class: 'mv-bar', 'aria-hidden': 'true' }); bar.style.setProperty('--w', 100 * now.part + '%'); rows.push(bar, el('small', { text: now.text })); }
   return el('li', { class: now?.done ? 'mv-goal done' : 'mv-goal' }, [icon(item.i), el('div', {}, rows)]);
@@ -49,11 +51,12 @@ const field = one('name'); let roster, wait;
 async function look() {
   const name = field.value.trim(), say = text => { one('say').textContent = text; }; if (!name) { mine = null; say('Type a Minecraft name to see how far along they are.'); draw(); wear(tagNow); return; }
   say('Looking...'); let player;
-  try { roster ??= (await api('players')).items; player = roster.find(row => row.name?.toLowerCase() === name.toLowerCase()); } catch { roster = undefined; say('Player records are unavailable right now.'); return; }
+  const lookup = async () => { roster ??= (await api('players')).items; player = roster.find(row => row.name?.toLowerCase() === name.toLowerCase()); }; try { await lookup(); } catch { roster = undefined; say('Player records are unavailable right now.'); return; }
   if (field.value.trim() !== name) return;
   if (!player) { mine = null; say('No public record for ' + name + ' yet.'); draw(); wear(tagNow); return; }
   const profile = await fetch('/api/player-profile?' + new URLSearchParams({ id: player.id })).then(r => r.ok ? r.json() : null).catch(() => null); if (field.value.trim() !== name) return;
-  mine = { name: player.name, minutes: profile?.playtime?.activeMinutes, kills: profile?.stats?.playerKills, deaths: profile?.stats?.deaths, balance: player.balance ?? undefined, keys: Array.isArray(profile?.advancements) ? new Set(profile.advancements.map(row => row.key)) : null };
+  const playerSummary = () => ({ name: player.name, minutes: profile?.playtime?.activeMinutes, kills: profile?.stats?.playerKills, deaths: profile?.stats?.deaths, balance: player.balance ?? undefined, keys: Array.isArray(profile?.advancements) ? new Set(profile.advancements.map(row => row.key)) : null });
+  mine = playerSummary();
   const can = items.filter(item => state(item)), got = can.filter(item => state(item).done);
   try { localStorage.setItem(KEY, player.name); } catch { /* private window */ }
   const next = can.filter(item => item.q && !state(item).done).sort((a, b) => state(b).part - state(a).part)[0];

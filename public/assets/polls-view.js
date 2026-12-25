@@ -3,7 +3,7 @@ import { api, el } from './community-dom.js';
 import { formattedDate } from './exact-markup.js';
 import { icon } from './page-kit.js';
 import { one, every, PREVIEW, failed } from './more-kit.js';
-const path = record => 'polls/' + encodeURIComponent(record.slug), left = end => { const hours = Math.max(1, Math.round((Date.parse(end) - Date.now()) / 36e5)); return hours > 47 ? Math.round(hours / 24) + ' days left' : hours + (hours === 1 ? ' hour left' : ' hours left'); };
+const path = record => 'polls/' + encodeURIComponent(record.slug), left = end => { const hours = Math.max(1, Math.round((Date.parse(end) - Date.now()) / 3600000)); return hours > 47 ? Math.round(hours / 24) + ' days left' : hours + (hours === 1 ? ' hour left' : ' hours left'); };
 const bar = part => { const node = el('i', { class: 'mv-bar', 'aria-hidden': 'true' }); node.style.setProperty('--w', part + '%'); return node; };
 async function open(record) {
   const data = await api(path(record)), line = el('p', { role: 'status', text: 'Pick an option. You can change it until the poll closes.' }), choices = [];

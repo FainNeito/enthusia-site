@@ -1,6 +1,6 @@
 /* Bounties, drawn the way NotBounties draws them in-game: its own poster art, pixel fonts and text positions,
-   hung edge to edge on the wall, plus its /bounty list menu. Tap a poster to hold it, with the player beside it.
-   Uses the public export: name, gold, state (open, claimed, expired), description, hunter, expiresAt, and date when it is there. */
+hung edge to edge on the wall, plus its /bounty list menu. Tap a poster to hold it, with the player beside it.
+Uses the public export: name, gold, state (open, claimed, expired), description, hunter, expiresAt, and date when it is there. */
 import { api, el } from './community-dom.js';
 import { act, body, day, head, number, stat } from './page-kit.js';
 const $ = name => document.querySelector('[data-bt-' + name + ']'), PAGE = 12, still = matchMedia('(prefers-reduced-motion:reduce)');
@@ -42,7 +42,7 @@ function stage() {
   const more = el('div', { class: 'bt-known' }), held = el('div', { class: 'bt-held' }, [poster(item), el('div', { class: 'bt-big' }, [body(item.name, 'bt-player')])]);
   const top = [...items].filter(one => one.state === 'open').sort(SORTS.gold[1])[0] === item;
   $('stage').replaceChildren(el('div', { class: 'mh-shot', 'aria-hidden': 'true' }, [pic]), held, el('div', { class: 'bt-info', 'aria-live': 'polite' }, [
-    el('span', { class: 'tag tag-gold', text: top ? 'Most wanted' : item.state === 'open' ? 'Open bounty' : NOW[item.state] }), el('h2', { text: item.name }), el('p', { class: 'bt-gold' }, [el('b', { text: prize(item) }), ' Raw Gold']), ...lines(item).map(text => el('p', { text })), more]));
+  el('span', { class: 'tag tag-gold', text: top ? 'Most wanted' : item.state === 'open' ? 'Open bounty' : NOW[item.state] }), el('h2', { text: item.name }), el('p', { class: 'bt-gold' }, [el('b', { text: prize(item) }), ' Raw Gold']), ...lines(item).map(text => el('p', { text })), more]));
   known(item).then(info => {
     if (!info || open !== item) return; const bits = [Number.isFinite(info.kills) ? ['item/netherite_sword', number(info.kills), 'Player kills'] : null, Number.isFinite(info.deaths) ? ['item/totem_of_undying', number(info.deaths), 'Deaths'] : null].filter(Boolean);
     more.replaceChildren(...[bits.length ? el('div', { class: 'gd-stats' }, bits.map(one => stat(...one))) : null, info.guild ? el('p', { text: 'Rides with ' + info.guild + '.' }) : null, el('a', { class: 'btn btn-gold', href: 'players.html#' + encodeURIComponent(item.name), text: 'See their profile' })].filter(Boolean));
@@ -81,7 +81,8 @@ function views() {
 function wall() {
   const set = rows(), left = set.length - size;
   $('wall').replaceChildren(...set.slice(0, size).map(card)); $('board').style.setProperty('--n', set.length < 4 ? 3 : Math.min(set.length, size) % 3 && set.length > 6 ? 4 : 3); menu(); $('more').replaceChildren(...(left > 0 ? [act('btn btn-gold', 'Show ' + Math.min(left, PAGE) + ' more', () => { size += PAGE; wall(); })] : []));
-  $('count').textContent = set.length ? set.length + (set.length === 1 ? ' bounty' : ' bounties') + '. Tap one to take a closer look.' : find ? 'No poster for that name here.' : filter === 'open' ? 'Nobody is wanted right now. Use /bounty in-game to change that.' : 'Nothing here yet.';
+  const boardRows = () => (set.length ? set.length + (set.length === 1 ? ' bounty' : ' bounties') + '. Tap one to take a closer look.' : find ? 'No poster for that name here.' : filter === 'open' ? 'Nobody is wanted right now. Use /bounty in-game to change that.' : 'Nothing here yet.');
+  $('count').textContent = boardRows();
 }
 function chips() {
   const keys = ['open', 'claimed', 'expired'].filter(key => key !== 'expired' || items.some(item => item.state === key));
@@ -98,7 +99,8 @@ function draw() {
   const live = items.filter(item => item.state === 'open'), gold = live.map(item => item.gold).filter(Number.isFinite), all = gold.length === live.length, keys = Object.keys(SORTS).filter(key => key === 'gold' || key === 'name' || items.some(item => item[key]));
   $('stats').replaceChildren(stat('item/name_tag', number(live.length), 'Open bounties'), stat('item/raw_gold', all ? number(gold.reduce((sum, n) => sum + n, 0)) : 'Unavailable', 'Raw Gold on offer'), stat('item/gold_ingot', gold.length ? number(Math.max(...gold)) : all ? '0' : 'Unavailable', 'Highest bounty'), stat('item/iron_sword', number(items.filter(item => item.state === 'claimed').length), 'Claimed'));
   if (!keys.includes(sort)) sort = 'gold'; $('sort').replaceChildren(...keys.map(key => el('option', { value: key, text: SORTS[key][0] }))); $('sort').value = sort; chips();
-  open = items.find(item => item.id === open?.id) ?? follow() ?? [...live].sort(SORTS.gold[1])[0] ?? items[0] ?? null; $('stage').hidden = !open; if (open) stage(); views(); wall();
+  const featuredBounty = () => (items.find(item => item.id === open?.id) ?? follow() ?? [...live].sort(SORTS.gold[1])[0] ?? items[0] ?? null);
+  open = featuredBounty(); $('stage').hidden = !open; if (open) stage(); views(); wall();
 }
 const follow = () => { const key = decodeURIComponent(location.hash.slice(1)).toLowerCase(); return key ? items.find(item => item.id.toLowerCase() === key) ?? items.find(item => item.name.toLowerCase() === key && item.state === 'open') : undefined; };
 function take(data) {

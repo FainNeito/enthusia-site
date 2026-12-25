@@ -14,12 +14,12 @@
   }
   function formatNumber(value) { return new Intl.NumberFormat("en-US").format(value); }
   /* ------------------------------------------------------------------ leaderboards
-   * <div data-board="playtime-active-all" data-limit="5" data-layout="list|podium">
-   *   <ol data-board-rows></ol>             rows are written here
-   *   <div data-board-podium></div>         top three, when data-layout="podium"
-   *   <div data-board-state>...</div>       loading / unavailable message with a Retry button
-   * The board's endpoint and mode come from window.ENTHUSIA.leaderboards.active in site-config.js.
-   */
+  * <div data-board="playtime-active-all" data-limit="5" data-layout="list|podium">
+  *   <ol data-board-rows></ol>             rows are written here
+  *   <div data-board-podium></div>         top three, when data-layout="podium"
+  *   <div data-board-state>...</div>       loading / unavailable message with a Retry button
+  * The board's endpoint and mode come from window.ENTHUSIA.leaderboards.active in site-config.js.
+  */
   function pickNumber() {
     for (var i = 0; i < arguments.length; i += 1) {
       var value = arguments[i];
@@ -57,7 +57,7 @@
     var score = pickNumber(entry.value, entry.score);
     var name = pickText(entry.name, entry.guildName, entry.guild_name, entry.displayName, entry.display_name, entry.tagPlain, entry.tag, entry.entityName, entry.entity_name);
     var uuids = guildMemberUuids(entry);
-    return {
+    const guildRow = () => ({
       name: name,
       profileKey: name,
       detail: members !== null ? formatNumber(members) + " members" : "",
@@ -67,15 +67,20 @@
       prestige: prestige > 0 ? prestige : 0,
       headId: Array.isArray(uuids) ? text(uuids[0]) : "",
       rank: pickNumber(entry.rank) || index + 1
-    };
+    });
+    return guildRow();
   }
 
   function normalizePlayer(entry, index, board) {
     var username = pickText(entry.username, entry.player, entry.uuid);
-    var uuid = pickText(entry.uuid, entry.playerUuid, entry.player_uuid);
-    var skinId = /^(?:[a-f0-9]{32}|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/i.test(uuid) ? uuid.toLowerCase() : username;
-    // Donor feed IDs are not Minecraft UUIDs. Resolve these skins by username.
-    if (board && board.id === "donators-all-time") skinId = /^[a-z0-9_]{1,16}$/i.test(username) ? username : "";
+    function resolveSkin() {
+      var uuid = pickText(entry.uuid, entry.playerUuid, entry.player_uuid);
+      var skinId = /^(?:[a-f0-9]{32}|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/i.test(uuid) ? uuid.toLowerCase() : username;
+      // Donor feed IDs are not Minecraft UUIDs. Resolve these skins by username.
+      if (board && board.id === "donators-all-time") skinId = /^[a-z0-9_]{1,16}$/i.test(username) ? username : "";
+      return skinId;
+    }
+    var skinId = resolveSkin();
     return {
       profileKey: pickText(entry.username, entry.name, entry.uuid),
       name: pickText(entry.displayName, entry.username, entry.name),
@@ -91,9 +96,9 @@
     var list = Array.isArray(payload) ? payload : (payload && (payload.players || payload.guilds || payload.entries || payload.data)) || [];
     if (!Array.isArray(list)) return [];
     return list
-      .filter(function (entry) { return entry && typeof entry === "object"; })
-      .map(function (entry, index) { return board.mode === "guild" ? normalizeGuild(entry, index) : normalizePlayer(entry, index, board); })
-      .filter(function (entry) { return entry.name && entry.value; });
+    .filter(function (entry) { return entry && typeof entry === "object"; })
+    .map(function (entry, index) { return board.mode === "guild" ? normalizeGuild(entry, index) : normalizePlayer(entry, index, board); })
+    .filter(function (entry) { return entry.name && entry.value; });
   }
 
   function boardEndpoint(board) {
@@ -196,34 +201,34 @@
     setBoardState(container, "loading", "Loading the leaderboard...");
 
     fetch(endpoint, { headers: { Accept: "application/json" } })
-      .then(function (response) {
-        if (!response.ok) throw new Error("leaderboard unavailable");
-        return response.json();
-      })
-      .then(function (payload) {
-        var entries = normalizeEntries(payload, board).slice(0, limit);
-        if (!entries.length) {
-          setBoardState(container, "empty", "No one is on this leaderboard yet.", retry);
-          return;
-        }
-        var usePodium = podium && container.getAttribute("data-layout") === "podium" && entries.length >= 3;
-        rows.replaceChildren();
-        if (podium) podium.replaceChildren();
-        if (usePodium) {
-          // Second, first, third: the winner stands in the middle.
-          [1, 0, 2].forEach(function (index) { podium.append(podiumPlace(entries[index], index + 1)); });
-        }
-        entries.forEach(function (entry, index) {
-          if (usePodium && index < 3) return;
-          rows.append(boardRow(entry, index + 1, !usePodium && index === 0));
-        });
-        if (podium) podium.hidden = !usePodium;
-        rows.hidden = rows.childElementCount === 0;
-        setBoardState(container, "ready");
-      })
-      .catch(function () {
-        setBoardState(container, "error", "Leaderboard data is unavailable right now.", retry);
+    .then(function (response) {
+      if (!response.ok) throw new Error("leaderboard unavailable");
+      return response.json();
+    })
+    .then(function (payload) {
+      var entries = normalizeEntries(payload, board).slice(0, limit);
+      if (!entries.length) {
+        setBoardState(container, "empty", "No one is on this leaderboard yet.", retry);
+        return;
+      }
+      var usePodium = podium && container.getAttribute("data-layout") === "podium" && entries.length >= 3;
+      rows.replaceChildren();
+      if (podium) podium.replaceChildren();
+      if (usePodium) {
+        // Second, first, third: the winner stands in the middle.
+        [1, 0, 2].forEach(function (index) { podium.append(podiumPlace(entries[index], index + 1)); });
+      }
+      entries.forEach(function (entry, index) {
+        if (usePodium && index < 3) return;
+        rows.append(boardRow(entry, index + 1, !usePodium && index === 0));
       });
+      if (podium) podium.hidden = !usePodium;
+      rows.hidden = rows.childElementCount === 0;
+      setBoardState(container, "ready");
+    })
+    .catch(function () {
+      setBoardState(container, "error", "Leaderboard data is unavailable right now.", retry);
+    });
   }
 
   window.EnthusiaBoards = { entries: normalizeEntries, endpoint: boardEndpoint };

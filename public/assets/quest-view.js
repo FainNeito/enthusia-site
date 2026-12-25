@@ -4,7 +4,7 @@ import { projectGuildQuests, progressPercent, questTiers } from './guild-quests-
 import { act, icon, slot } from './page-kit.js';
 const one = name => document.querySelector('[data-q-' + name + ']'), num = value => BigInt(value).toLocaleString('en-US'), title = v => v[0] + v.slice(1).toLowerCase();
 const date = v => new Date(v).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-const RULE = { NATURAL_ONLY: 'Only naturally generated blocks count', PLAYER_PLACED: 'Only player-placed blocks count' }, STALE = 9e5, KEY = 'enthusia-guild';
+const RULE = { NATURAL_ONLY: 'Only naturally generated blocks count', PLAYER_PLACED: 'Only player-placed blocks count' }, STALE = 900000, KEY = 'enthusia-guild';
 let data, week, chosen, timer, all = false;
 const store = { get: () => { try { return localStorage.getItem(KEY); } catch { return null; } }, set: v => { try { v ? localStorage.setItem(KEY, v) : localStorage.removeItem(KEY); } catch { /* private window */ } } };
 const say = text => { one('status').textContent = text; one('status').hidden = !text; };
@@ -14,7 +14,7 @@ const bar = (row, quest) => { const pc = progressPercent(row?.count ?? '0', ques
 const state = (row, quest) => row.rewardDelivered ? 'Reward delivered' : row.claimed ? 'Reward on its way' : BigInt(row.count) >= BigInt(quest.targetCount) ? 'Goal reached' : progressPercent(row.count, quest.targetCount) + '% there';
 const profile = guild => el('a', { href: 'guilds.html#' + encodeURIComponent(guild.name), text: guild.name });
 const met = (quest, id) => { const row = quest.standings.find(s => s.guildId === id); return !!row && BigInt(row.count) >= BigInt(quest.targetCount); };
-const left = () => { const now = Date.now(), end = Date.parse(week.endsAt), start = Date.parse(week.startsAt), m = Math.floor((end - now) / 6e4); return now < start ? 'Starts ' + date(week.startsAt) : now >= end ? (week.id === data.currentWeekId ? 'Week over, next one soon' : 'Past week') : 'Resets in ' + Math.floor(m / 1440) + 'd ' + Math.floor(m % 1440 / 60) + 'h ' + m % 60 + 'm'; };
+const left = () => { const now = Date.now(), end = Date.parse(week.endsAt), start = Date.parse(week.startsAt), m = Math.floor((end - now) / 60000); return now < start ? 'Starts ' + date(week.startsAt) : now >= end ? (week.id === data.currentWeekId ? 'Week over, next one soon' : 'Past week') : 'Resets in ' + Math.floor(m / 1440) + 'd ' + Math.floor(m % 1440 / 60) + 'h ' + m % 60 + 'm'; };
 
 function summary() {
   const id = mine(), host = one('sum'), bonus = num(week.fullSetBonusExperience) + ' guild XP';
@@ -28,17 +28,20 @@ function place(row, quest) {
 }
 function stage() {
   const quest = week.quests.find(q => q.id === chosen), host = one('stage');
-  if (!quest) { host.hidden = true; return; } host.hidden = false;
+  host.hidden = !quest;
+  if (!quest) return;
   const id = mine(), own = quest.standings.find(s => s.guildId === id), rest = quest.standings.slice(3), facts = [...quest.conditions, RULE[quest.provenance]].filter(Boolean);
   const shown = all ? rest : rest.filter(r => r.rank <= 5 || r.guildId === id);
+  const personalNote = () => (id && !own ? el('p', { class: 'qv-note', text: guildOf(id).name + ' has no published score for this quest. That does not mean zero.' }) : own ? el('p', { class: 'qv-note', text: guildOf(id).name + ': ' + num(own.count) + ' of ' + num(quest.targetCount) + '. ' + state(own, quest) + '.' }) : null);
+  const standingsToggle = () => (rest.length > shown.length || all && rest.length > 2 ? act('chip', all ? 'Show fewer' : 'Show all ' + quest.standings.length + ' guilds', () => { all = !all; stage(); }) : null);
   host.replaceChildren(...[el('div', { class: 'qv-head' }, [icon(quest.icon), el('div', {}, [el('p', { class: 'gd-tags' }, [el('span', { class: 'tag tag-gold', text: title(quest.tier) }), quest.leaderboard ? el('span', { class: 'tag', text: 'Featured' }) : null].filter(Boolean)), el('h2', { class: 'gd-name', text: quest.name }), el('p', { text: quest.description })])]),
     facts.length ? el('ul', { class: 'qv-facts' }, facts.map(text => el('li', { text }))) : null,
     el('p', { class: 'qv-pay' }, [el('span', { text: num(quest.experienceReward) + ' guild XP' }), ...quest.itemRewards.map(r => el('span', {}, [icon(String(r.item).replace(/^minecraft:/, '').toLowerCase()), num(r.amount) + ' × ' + r.name]))]),
     quest.standings.length ? el('ol', { class: 'qv-tops', role: 'list', 'aria-label': quest.name + ' standings' }, quest.standings.slice(0, 3).map(r => place(r, quest))) : el('p', { text: 'No guild scores yet for this quest.' }),
     shown.length ? el('ol', { class: 'qv-rest', role: 'list' }, shown.map(row => { const guild = guildOf(row.guildId); return el('li', { class: row.guildId === id ? 'mine' : '' }, [el('b', { text: '#' + row.rank }), banner(guild), profile(guild), bar(row, quest), el('span', { text: num(row.count) })]); })) : null,
-    rest.length > shown.length || all && rest.length > 2 ? act('chip', all ? 'Show fewer' : 'Show all ' + quest.standings.length + ' guilds', () => { all = !all; stage(); }) : null,
-    id && !own ? el('p', { class: 'qv-note', text: guildOf(id).name + ' has no published score for this quest. That does not mean zero.' }) : own ? el('p', { class: 'qv-note', text: guildOf(id).name + ': ' + num(own.count) + ' of ' + num(quest.targetCount) + '. ' + state(own, quest) + '.' }) : null,
-    quest.leaderboard ? el('p', { class: 'qv-note', text: 'Scores keep counting past the goal, so keep going to climb.' }) : null].filter(Boolean));
+    standingsToggle(),
+    personalNote(),
+  quest.leaderboard ? el('p', { class: 'qv-note', text: 'Scores keep counting past the goal, so keep going to climb.' }) : null].filter(Boolean));
 }
 function tiles() {
   const find = one('search').value.trim().toLowerCase(), tier = one('tier').value, id = mine();
@@ -62,10 +65,11 @@ function open() {
 }
 async function load() {
   const again = one('again'), stop = new AbortController(), late = setTimeout(() => stop.abort(), 10000); again.disabled = true; clearInterval(timer); say('Loading this week’s quests…');
+  const showStatus = (raw) => (say([raw.sample ? 'Sample quests and scores, to show how the page works.' : '', raw.stale || Date.now() - Date.parse(data.generatedAt) > STALE ? 'These scores are over 15 minutes old, so they may have changed.' : '', data.currentWeekId === null && data.items.length ? 'No quests are running right now.' : '', data.limited ? 'Only part of the guild list is shown.' : ''].filter(Boolean).join(' ')));
   try {
     const raw = await api('guildquests', { signal: stop.signal }); data = projectGuildQuests(raw);
     one('updated').textContent = 'Updated ' + new Date(data.generatedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-    say([raw.sample ? 'Sample quests and scores, to show how the page works.' : '', raw.stale || Date.now() - Date.parse(data.generatedAt) > STALE ? 'These scores are over 15 minutes old, so they may have changed.' : '', data.currentWeekId === null && data.items.length ? 'No quests are running right now.' : '', data.limited ? 'Only part of the guild list is shown.' : ''].filter(Boolean).join(' '));
+    showStatus(raw);
     one('view').hidden = !data.items.length;
     if (!data.items.length) { say('No quest weeks have been published yet.'); return; }
     one('week').replaceChildren(...[...data.items].sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt)).map(w => el('option', { value: w.id, text: (w.id === data.currentWeekId ? 'This week' : date(w.startsAt) + ' to ' + date(w.endsAt)) })));

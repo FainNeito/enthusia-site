@@ -14,4 +14,4 @@ export function chips(host, rows, now, pick) {
   }));
 }
 export function failed(host, error) { host.replaceChildren(el('p', { class: 'panel exact-empty', role: 'status', text: error.message })); }
-export function show(node) { const box = node.getBoundingClientRect(); if (box.top < 70 || box.top > innerHeight * .6) node.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
+export function show(node) { const box = node.getBoundingClientRect(); if (box.top < 70 || box.top > innerHeight * 0.6) node.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }

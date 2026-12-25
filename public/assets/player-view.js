@@ -1,5 +1,5 @@
 /* Players: a searchable directory and one page per player (players.html#Name).
-   Reads the same feeds as before: /api/community/players, /api/player-profile, the market export, guild quests, bounties and matches. */
+Reads the same feeds as before: /api/community/players, /api/player-profile, the market export, guild quests, bounties and matches. */
 import { rankTag, hasTag } from './rank-tag.js';
 import { api, el, link } from './community-dom.js';
 import { act, art, badge, body, day, fullLevel, head, icon, number, slot, stat, tier } from './page-kit.js';
@@ -10,12 +10,12 @@ const view = document.querySelector('[data-p-view]'), status = document.querySel
 const SHOTS = [1, 13, 20, 17, 8, 11, 24], PAGE = 12;
 const skin = item => /^\w{2,16}$/.test(item.name) ? item.name : item.id;      // Bedrock names need the id
 const count = (n, one, many) => number(n) + ' ' + (n === 1 ? one : many);
-const words = key => key.split('/').at(-1).replaceAll('_', ' ').replace(/\b\w/g, letter => letter.toUpperCase());
+const words = key => key.split('/').at(-1).split('_').join(' ').replace(/\b\w/g, letter => letter.toUpperCase());
 const hours = minutes => minutes >= 60 ? number(Math.floor(minutes / 60)) + 'h' : Math.round(minutes) + 'm';
-const FULL = 2147483647;                                                         // the game's counters stop here
-const far = cm => (cm >= 1e7 ? number(Math.round(cm / 1e5)) + ' km' : cm >= 1e5 ? (cm / 1e5).toFixed(1) + ' km' : Math.round(cm / 100) + ' m') + (cm >= FULL ? '+' : '');
+const FULL = 2 ** 31 - 1;                                                         // the game's counters stop here
+const far = cm => (cm >= 10000000 ? number(Math.round(cm / 100000)) + ' km' : cm >= 100000 ? (cm / 100000).toFixed(1) + ' km' : Math.round(cm / 100) + ' m') + (cm >= FULL ? '+' : '');
 const hearts = tenths => number(Math.round(tenths / 20)) + (tenths >= FULL ? '+' : '');
-const short = n => n >= 1e6 ? (n / 1e6).toFixed(1).replace('.0', '') + 'M' : n >= 1e5 ? Math.round(n / 1e3) + 'K' : number(n);
+const short = n => n >= 1000000 ? (n / 1000000).toFixed(1).replace('.0', '') + 'M' : n >= 100000 ? Math.round(n / 1000) + 'K' : number(n);
 function shot(item) {
   let n = 7; for (const c of item.name) n = (n * 31 + c.charCodeAt(0)) >>> 0;
   const pic = el('i'); pic.style.backgroundImage = 'url("' + new URL('screenshots/slide-' + String(SHOTS[n % SHOTS.length]).padStart(2, '0') + '.webp', import.meta.url).href + '")';
@@ -59,7 +59,7 @@ function compare(item, detail, all) {
     if (!theirs) { out.replaceChildren(none('No stats for ' + other.name + ' yet.')); return; }
     const cell = (a, b, text, name) => { const best = a > b && name !== 'Deaths'; return el('span', { class: best ? 'v win' : 'v', text: a === null || a === undefined ? '-' : text(a) }); };
     out.replaceChildren(el('div', { class: 'gd-duel' }, [el('span', {}, [head(skin(item)), item.name]), el('span', { text: 'vs' }), el('a', { href: '#' + encodeURIComponent(other.name) }, [head(skin(other)), other.name]),
-      ...LINES.flatMap(([name, read, text = number]) => { const a = read(detail), b = read(theirs); return [cell(a, b, text, name), el('span', { class: 'k', text: name }), cell(b, a, text, name)]; })]));
+    ...LINES.flatMap(([name, read, text = number]) => { const a = read(detail), b = read(theirs); return [cell(a, b, text, name), el('span', { class: 'k', text: name }), cell(b, a, text, name)]; })]));
   };
   const look = () => { const found = find(all, field.value).filter(other => other.id !== item.id).slice(0, 5); return found; };
   field.addEventListener('input', () => { const found = look(); hits.replaceChildren(...(found.length ? found.map(other => { const b = act('pp-hit', '', () => pick(other)); b.append(head(skin(other)), other.name); return b; }) : field.value.trim() ? [none('No player by that name.')] : [])); });
@@ -94,18 +94,20 @@ function guildTab(item, guilds) {
   return [...(cards.length ? cards : [none(item.name + ' is not in a guild.')]), quests, link('guilds.html', 'All guilds', 'btn btn-dark')];
 }
 let market;
+const marketTime = feed => Date.parse(feed.generatedAt ?? feed.updatedAt);
 async function marketTab(item) {
   market ??= fetch('https://market-api.enthusia.info/v1/market', { redirect: 'error' }).then(response => { if (!response.ok) throw new Error(); return response.json(); });
   let feed; try { feed = await market; } catch { market = null; return [none('The market did not answer. Try again in a moment.')]; }
-  const stalls = ownedPlayerStalls(feed, item), when = Date.parse(feed.generatedAt ?? feed.updatedAt), shops = stalls.reduce((n, stall) => n + stall.shops, 0);
+  const stalls = ownedPlayerStalls(feed, item), when = marketTime(feed), shops = stalls.reduce((n, stall) => n + stall.shops, 0);
   return [...(stalls.length ? [el('div', { class: 'gd-stats' }, [stat('item/oak_sign', String(stalls.length), stalls.length === 1 ? 'Stall' : 'Stalls'), stat('item/gold_ingot', number(shops), shops === 1 ? 'Shop' : 'Shops')]),
     ...stalls.map(stall => el('a', { class: 'mx-rival pp-stall', href: 'market.html#stall=' + encodeURIComponent(stall.id) }, [slot('item/oak_sign'), el('span', {}, [words(stall.id).replace(/(\D)(\d)/, '$1 $2'), el('small', { text: stall.types.join(', ') || 'No open shops' })]), el('span', { text: count(stall.shops, 'shop', 'shops') })]))] : [none(item.name + ' does not own a stall.')]),
-    when && Date.now() - when > 9e5 ? none('Market as of ' + day(when) + '.') : null, link('market.html', 'Open the market', 'btn btn-gold')].filter(Boolean);
+  when && Date.now() - when > 900000 ? none('Market as of ' + day(when) + '.') : null, link('market.html', 'Open the market', 'btn btn-gold')].filter(Boolean);
 }
 async function matchTab(item) {
   const [found, week] = await Promise.all([matchesOf(item.name).catch(() => null), api('warzone').then(feed => profileDuelWins(item, feed)).catch(() => null)]);
+  const matchLink = () => (el('a', { class: 'btn btn-gold', href: found?.nodes.length ? 'matches.html#player=' + encodeURIComponent(item.name) : 'matches.html', text: found?.nodes.length ? 'All their matches' : 'All matches' }));
   return [found?.sample && found.nodes.length ? none('Sample matches, to show the layout. These fights did not happen.') : null, week?.wins ? el('div', { class: 'gd-stats' }, [stat('item/golden_sword', String(week.wins), week.wins === 1 ? 'Duel won this week' : 'Duels won this week')]) : null, ...(found?.nodes.length ? found.nodes : [none(found ? 'No recorded matches for ' + item.name + '.' : 'Match history is unavailable. Try again later.')]),
-    el('a', { class: 'btn btn-gold', href: found?.nodes.length ? 'matches.html#player=' + encodeURIComponent(item.name) : 'matches.html', text: found?.nodes.length ? 'All their matches' : 'All matches' })].filter(Boolean);
+  matchLink()].filter(Boolean);
 }
 
 /* ---- the two views ---- */
@@ -128,23 +130,34 @@ async function person(item, all) {
   const copy = act('chip', 'Copy link', async () => { let ok = true; try { await navigator.clipboard.writeText(location.href); } catch { const area = el('textarea', { text: location.href }); document.body.append(area); area.select(); ok = document.execCommand('copy'); area.remove(); } copy.textContent = ok ? 'Copied!' : 'Could not copy'; setTimeout(() => { copy.textContent = 'Copy link'; }, 1600); });
   const rest = el('div', { class: 'mx', 'aria-busy': 'true' }, [none('Loading stats\u2026')]);
   view.replaceChildren(el('div', { class: 'mx-top' }, [el('a', { class: 'chip', href: '#all', text: '\u2039 All players' }), copy]),
-    el('article', { class: 'gd-pic mh-feature pp-hero', 'aria-label': item.name + ' profile' }, [shot(item), body(skin(item), 'player-profile-skin'), el('div', {}, [title, tags, since, chips.length ? el('div', { class: 'gd-tags' }, chips.map(([href, text]) => el('a', { class: 'chip', href, text }))) : null].filter(Boolean))]), rest);
+  el('article', { class: 'gd-pic mh-feature pp-hero', 'aria-label': item.name + ' profile' }, [shot(item), body(skin(item), 'player-profile-skin'), el('div', {}, [title, tags, since, chips.length ? el('div', { class: 'gd-tags' }, chips.map(([href, text]) => el('a', { class: 'chip', href, text }))) : null].filter(Boolean))]), rest);
   const detail = await profile(item); if (mine !== turn) return;
-  const guilds = (item.guildsKnown && !item.guildsPartial ? item.guildMemberships : detail?.guilds ?? item.guildMemberships ?? []).map(guild => ({ ...detail?.guilds?.find(other => other.id === guild.id), ...guild }));
-  const ranks = [...new Set([item.rank || detail?.rank, ...(detail?.supporterRanks ?? [])])].filter(rank => rank && rank !== 'Member');
-  tags.append(...ranks.map(rank => hasTag(rank) ? el('span', { class: 'rk-chip' }, [rankTag(rank)]) : el('span', { class: 'tag tag-gold', text: rank })), ...guilds.map(guild => el('a', { class: 'tag tag-guild', href: guildLink(guild), text: guild.name })));
-  if (detail?.playtime?.firstJoined) since.textContent = 'Playing since ' + day(detail.playtime.firstJoined);
-  const stats = detail?.stats, minutes = detail?.playtime?.activeMinutes ?? (Number.isFinite(item.playtime) ? item.playtime * 60 : null);
-  const main = [minutes ? ['item/clock_00', hours(minutes), 'Playtime'] : null, item.balance ? ['item/raw_gold', number(item.balance), 'Balance'] : null, stats ? ['item/netherite_sword', number(stats.playerKills), 'Player kills'] : null, stats ? ['item/bone', number(stats.deaths), 'Deaths'] : null, stats?.categories.mined.total ? ['item/diamond_pickaxe', short(stats.categories.mined.total), 'Blocks mined'] : null, stats && travelled(stats) ? ['item/elytra', far(travelled(stats)), 'Travelled'] : null, detail?.advancements ? ['item/enchanted_book', String(detail.advancements.length), 'Advancements'] : null].filter(Boolean);
-  if (main.length % 2 && item.balance && main.length > 6) main.pop();
-  const pane = el('div', { class: 'mx' }), panes = { Stats: () => statsTab(item, detail, all), Fights: () => matchTab(item), Guild: () => guildTab(item, guilds), Market: () => marketTab(item), Goals: () => goals(item, detail) };
-  let tab = 0; const open = async name => { const now = ++tab, made = panes[name](); if (made instanceof Promise) pane.replaceChildren(none('Loading\u2026')); const nodes = await made; if (now === tab) pane.replaceChildren(...nodes); };
-  const wanted = el('div', { class: 'mx' });
-  rest.removeAttribute('aria-busy'); rest.replaceChildren(...(main.length ? [el('div', { class: 'gd-stats pp-main' }, main.map(row => stat(...row)))] : []), wanted, strip('mx-pick', 'Show', [['Stats', 'item/diamond_pickaxe'], ['Fights', 'item/iron_sword'], ['Guild', 'item/goat_horn'], ['Market', 'item/gold_ingot'], ['Goals', 'item/nether_star']], open), pane,
+  const memberships = () => (item.guildsKnown && !item.guildsPartial ? item.guildMemberships : detail?.guilds ?? item.guildMemberships ?? []).map(guild => ({ ...detail?.guilds?.find(other => other.id === guild.id), ...guild }));
+  const guilds = memberships();
+  const renderTags = () => {
+    const ranks = [...new Set([item.rank || detail?.rank, ...(detail?.supporterRanks ?? [])])].filter(rank => rank && rank !== 'Member');
+    tags.append(...ranks.map(rank => hasTag(rank) ? el('span', { class: 'rk-chip' }, [rankTag(rank)]) : el('span', { class: 'tag tag-gold', text: rank })), ...guilds.map(guild => el('a', { class: 'tag tag-guild', href: guildLink(guild), text: guild.name })));
+    if (detail?.playtime?.firstJoined) since.textContent = 'Playing since ' + day(detail.playtime.firstJoined);
+  };
+  renderTags();
+  const playtime = () => detail?.playtime?.activeMinutes ?? (Number.isFinite(item.playtime) ? item.playtime * 60 : null);
+  const stats = detail?.stats, minutes = playtime();
+  const statsList = () => [minutes ? ['item/clock_00', hours(minutes), 'Playtime'] : null, item.balance ? ['item/raw_gold', number(item.balance), 'Balance'] : null, stats ? ['item/netherite_sword', number(stats.playerKills), 'Player kills'] : null, stats ? ['item/bone', number(stats.deaths), 'Deaths'] : null, mined() ? ['item/diamond_pickaxe', short(stats.categories.mined.total), 'Blocks mined'] : null, hasDistance() ? ['item/elytra', far(travelled(stats)), 'Travelled'] : null, detail?.advancements ? ['item/enchanted_book', String(detail.advancements.length), 'Advancements'] : null].filter(Boolean);
+  const hasDistance = () => stats && travelled(stats);
+  const mined = () => stats?.categories?.mined?.total;
+  const main = statsList();
+  const renderDetails = () => {
+    if (main.length % 2 && item.balance && main.length > 6) main.pop();
+    const pane = el('div', { class: 'mx' }), panes = { Stats: () => statsTab(item, detail, all), Fights: () => matchTab(item), Guild: () => guildTab(item, guilds), Market: () => marketTab(item), Goals: () => goals(item, detail) };
+    let tab = 0; const open = async name => { const now = ++tab, render = panes[name], made = render(); if (made instanceof Promise) pane.replaceChildren(none('Loading\u2026')); const nodes = await made; if (now === tab) pane.replaceChildren(...nodes); };
+    const wanted = el('div', { class: 'mx' });
+    rest.removeAttribute('aria-busy'); rest.replaceChildren(...(main.length ? [el('div', { class: 'gd-stats pp-main' }, main.map(row => stat(...row)))] : []), wanted, strip('mx-pick', 'Show', [['Stats', 'item/diamond_pickaxe'], ['Fights', 'item/iron_sword'], ['Guild', 'item/goat_horn'], ['Market', 'item/gold_ingot'], ['Goals', 'item/nether_star']], open), pane,
     ...(item.links?.length ? [el('div', { class: 'gd-tags' }, item.links.map(entry => link(entry.url, entry.label, 'btn btn-dark')))] : []), detail?.capturedAt ? none('Lifetime stats from ' + day(detail.capturedAt) + '.') : '');
-  if (!wanted.childNodes.length) wanted.hidden = true;
-  open('Stats');
-  api('bounties').then(feed => { const open = profileBounties(item, feed) ?? []; if (!open.length) return; const gold = open.reduce((sum, row) => sum + (row.gold ?? 0), 0); wanted.hidden = false; wanted.append(el('a', { class: 'panel pp-wanted', href: 'bounties.html' }, [slot('item/bow'), el('span', { text: 'Wanted: ' + (gold ? number(gold) + ' raw gold on their head' : 'there is an open bounty on ' + item.name) })])); }).catch(() => {});
+    if (!wanted.childNodes.length) wanted.hidden = true;
+    open('Stats');
+    api('bounties').then(feed => { const open = profileBounties(item, feed) ?? []; if (!open.length) return; const gold = open.reduce((sum, row) => sum + (row.gold ?? 0), 0); wanted.hidden = false; wanted.append(el('a', { class: 'panel pp-wanted', href: 'bounties.html' }, [slot('item/bow'), el('span', { text: 'Wanted: ' + (gold ? number(gold) + ' raw gold on their head' : 'there is an open bounty on ' + item.name) })])); }).catch(() => {});
+  };
+  renderDetails();
 }
 function home(all) {
   turn++;
@@ -160,16 +173,21 @@ function home(all) {
   field.addEventListener('input', () => { limit = PAGE; draw(); }); field.addEventListener('keydown', event => { const hit = event.key === 'Enter' && find(all, field.value)[0]; if (hit) location.hash = encodeURIComponent(hit.name); });
   draw(); const known = all.filter(item => item.playtime >= 10);
   view.replaceChildren(el('article', { class: 'gd-pic mh-feature pp-hero', 'aria-label': 'Most time played: ' + top.name }, [shot(top), el('span', { class: 'tag tag-gold mh-date', text: 'Most time played' }), body(skin(top), 'player-profile-skin'), el('div', {}, [el('a', { class: 'gd-name', href: '#' + encodeURIComponent(top.name), text: top.name }), el('p', { text: played(top) }), el('div', { class: 'gd-tags' }, [el('a', { class: 'btn btn-gold', href: '#' + encodeURIComponent(top.name), text: 'See their profile' }), known.length > 1 ? act('btn btn-dark', 'Surprise me', () => { location.hash = encodeURIComponent(known[Math.floor(Math.random() * known.length)].name); }) : null].filter(Boolean))])]),
-    el('label', { class: 'f pp-find' }, [el('span', { text: 'Find a player' }), field]), sort, grid, foot,
-    el('div', { class: 'tl-next' }, [el('p', {}, [el('b', { text: 'Is one of these you?' }), ' Sign in to manage your account.']), el('div', {}, [el('a', { class: 'btn btn-gold', href: 'account.html', text: 'Your account' })])]));
+  el('label', { class: 'f pp-find' }, [el('span', { text: 'Find a player' }), field]), sort, grid, foot,
+  el('div', { class: 'tl-next' }, [el('p', {}, [el('b', { text: 'Is one of these you?' }), ' Sign in to manage your account.']), el('div', {}, [el('a', { class: 'btn btn-gold', href: 'account.html', text: 'Your account' })])]));
   return field;
 }
 api('players').then(data => {
   const all = data.items.filter(item => !item.previewExample).sort((a, b) => (b.playtime ?? -1) - (a.playtime ?? -1)); if (!all.length) throw new Error('No public players yet.');
   const say = text => { status.hidden = !text; status.textContent = text; };
   const show = first => {
-    let want = location.hash.slice(1); try { want = decodeURIComponent(want); } catch { /* keep it as typed */ } want = want.toLowerCase(); if (want === 'all') want = '';
-    const item = want && all.find(entry => entry.name.toLowerCase() === want || entry.id === want);
+    const selectedName = () => {
+      let want = location.hash.slice(1); try { want = decodeURIComponent(want); } catch { /* keep it as typed */ } want = want.toLowerCase(); if (want === 'all') want = '';
+      return want;
+    };
+    const want = selectedName();
+    const lookup = () => want && all.find(entry => entry.name.toLowerCase() === want || entry.id === want);
+    const item = lookup();
     say(want && !item ? 'No public profile for ' + want + '. Try a search below.' : '');
     if (item) person(item, all); else home(all);
     if (!first || item) status.closest('section').scrollIntoView();

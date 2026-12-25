@@ -16,7 +16,7 @@ function chat() {
   if (perk === 'sign') host.replaceChildren(bit('Netherite Sword', '#55ffff'), el('br'), bit('Signed by ' + name(), '#ffdb2e'));
   else if (perk === 'track') host.replaceChildren(bit('Iron Sword', '#55ffff'), el('br'), bit('Player kills: 12', '#ff8f8f'));
   else if (perk === 'seen') host.replaceChildren(bit('Alex was last online 2 hours ago', '#ffdb2e'));
-  else host.replaceChildren(...who, ...(says[perk]?.() ?? [bit('hello!')]));
+  else { const speak = Object.hasOwn(says, perk) ? says[perk] : null; host.replaceChildren(...who, ...(speak?.() ?? [bit('hello!')])); }
 }
 function player() {
   const gear = perk === 'shield' ? { shield: new URL('./screenshots/slide-22-thumb.webp', import.meta.url).href } : GEAR[perk] ? { hand: GEAR[perk] } : {};

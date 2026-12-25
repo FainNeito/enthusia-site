@@ -24,10 +24,10 @@ function line(item, colour) {
 async function lines() {
   const model = window.EnthusiaMarketDesignModel;
   for (const tile of strip.querySelectorAll('.mi-strip-tile')) {
-    const way = tile.querySelector('.mi-up,.mi-down'), item = way && model?.items?.find(entry => entry.name === tile.querySelector('.mi-strip-big')?.textContent); if (!item || tile.querySelector('.hm-line')) continue;
+    const way = tile.querySelector('.mi-up,.mi-down'), lookup = () => way && model?.items?.find(entry => entry.name === tile.querySelector('.mi-strip-big')?.textContent); const item = lookup(); if (!item || tile.querySelector('.hm-line')) continue;
     tile.href = 'market.html#price=' + encodeURIComponent(item.name);
     if (!item.days?.length && item.key) try { applyMarketHistory(item, (await api('insights?view=history&item=' + encodeURIComponent(item.key))).history); } catch { continue; }
-    const drawn = item.days?.length && !tile.querySelector('.hm-line') && line(item, way.classList.contains('mi-up') ? '#2d6b1c' : '#b3201a'); if (drawn) tile.append(drawn);
+    const sparkline = () => item.days?.length && !tile.querySelector('.hm-line') && line(item, way.classList.contains('mi-up') ? '#2d6b1c' : '#b3201a'); const drawn = sparkline(); if (drawn) tile.append(drawn);
   }
 }
 if (strip) { new MutationObserver(lines).observe(strip, { childList: true }); lines(); }

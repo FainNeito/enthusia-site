@@ -22,7 +22,7 @@ window.addEventListener('storage', event => { if (event.key === KEY) { recall();
 /* ---- standings: days left this month, and the player's own row ---- */
 const board = document.querySelector('[data-monthly-vote-rows]');
 function mine() { const name = myName().toLowerCase(); for (const row of board.children) row.classList.toggle('mine', Boolean(name) && row.querySelector('a')?.textContent.toLowerCase() === name); }
-const now = new Date(), days = Math.ceil((Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1) - now) / 864e5);
+const now = new Date(), days = Math.ceil((Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1) - now) / 86400000);
 $('left').textContent = 'Resets in ' + days + (days === 1 ? ' day' : ' days') + ', on the 1st at midnight UTC.';
 new MutationObserver(mine).observe(board, { childList: true });
 $('name').value = store.get(NAME) ?? ''; $('name').addEventListener('input', () => { store.set(NAME, $('name').value.trim()); mine(); });

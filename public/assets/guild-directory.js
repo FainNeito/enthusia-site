@@ -21,7 +21,8 @@ function banner(guild, large) {
 const people = guild => guild.members === null || guild.members === undefined ? '' : number(guild.members) + (guild.members === 1 ? ' member' : ' members');
 function sorted() {
   const key = $('sort').value;
-  return [...items].sort((a, b) => key === 'name' ? a.name.localeCompare(b.name) : (key === 'level' ? fullLevel(b) - fullLevel(a) || a.name.localeCompare(b.name) : (b[key] ?? -1) - (a[key] ?? -1)) || (b.totalExperience ?? 0) - (a.totalExperience ?? 0));
+  const experience = guild => guild.totalExperience ?? 0;
+  return [...items].sort((a, b) => key === 'name' ? a.name.localeCompare(b.name) : (key === 'level' ? fullLevel(b) - fullLevel(a) || a.name.localeCompare(b.name) : (b[key] ?? -1) - (a[key] ?? -1)) || experience(b) - experience(a));
 }
 function show(guild, push = true) {
   open = guild?.id ?? null;
@@ -54,20 +55,32 @@ function draw() {
 }
 
 /* Timeline entries that name this guild. Guilds can be called "Enthusia" or "1", which would match everything. */
+function mentionsGuild(text, name) {
+  for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + 1)) {
+    const before = text.slice(Math.max(0, at - 2), at);
+    const end = at + name.length;
+    if (!/[\p{L}\p{N}_]$/u.test(before) && !/^[\p{L}\p{N}_]/u.test(text.slice(end, end + 2))) return true;
+  }
+  return false;
+}
+function searchableGuild(name) {
+  return name.length >= 3 && /\p{L}\p{L}/u.test(name) && !/^(enthusia|guild|the|end|spawn|market|server)$/i.test(name);
+}
 async function story(guild, host) {
-  if (guild.name.length < 3 || !/\p{L}{2}/u.test(guild.name) || /^(enthusia|guild|the|end|spawn|market|server)$/i.test(guild.name)) return;
+  if (!searchableGuild(guild.name)) return;
   try { moments ??= (await api('timeline')).items; } catch { return; }
-  const name = guild.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), find = new RegExp('(?<![\\p{L}\\p{N}_])' + name + '(?![\\p{L}\\p{N}_])', 'u');
-  const own = moments.filter(item => find.test(item.title + ' ' + timelineDisplayBody(item.body)));
+
+  const own = moments.filter(item => mentionsGuild(item.title + ' ' + timelineDisplayBody(item.body), guild.name));
   if (!own.length || !host.isConnected) return;
   const ICONS = { guild: 'item/iron_sword', event: 'item/firework_rocket', milestone: 'item/nether_star', update: 'item/writable_book' };
   const box = el('section', { class: 'panel gd-box' }, [el('h3', { text: 'In the history books' }), ...own.slice(0, 5).map(item => el('a', { class: 'gd-moment', href: 'timeline.html#find=' + encodeURIComponent(item.title) }, [
-    slot(ICONS[item.category?.toLowerCase()] ?? 'item/cake'), el('span', {}, [el('b', { text: item.title }), el('small', { text: day(item.date) })])]))]);
+  slot(ICONS[item.category?.toLowerCase()] ?? 'item/cake'), el('span', {}, [el('b', { text: item.title }), el('small', { text: day(item.date) })])]))]);
   if (own.length > 5) box.append(el('a', { href: 'timeline.html#find=' + encodeURIComponent(guild.name), text: 'See all ' + own.length + ' in the Timeline' }));
   host.append(box);
 }
 function roster(guild) {
-  const box = el('section', { class: 'panel gd-box' }, [el('h3', { text: 'Members' + (guild.members === null || guild.members === undefined ? '' : ' (' + number(guild.members) + ')') })]);
+  const rosterPanel = () => (el('section', { class: 'panel gd-box' }, [el('h3', { text: 'Members' + (guild.members === null || guild.members === undefined ? '' : ' (' + number(guild.members) + ')') })]));
+  const box = rosterPanel();
   const groups = (guild.rankGroups ?? []).filter(group => group.members.length);
   if (!groups.length && guild.membersList?.length) groups.push({ name: 'Members', members: guild.membersList });
   if (!groups.length) box.append(el('p', { text: guild.members === 0 ? 'No members right now.' : 'Member names are not available.' }));
@@ -94,7 +107,8 @@ function compare(guild) {
     }
     const older = Date.parse(guild.foundedAt) - Date.parse(other.foundedAt);
     const apart = day(guild.foundedAt) !== day(other.foundedAt);
-    if (Number.isFinite(older)) out.append(el('span', { class: apart && older < 0 ? 'v win' : 'v', text: day(guild.foundedAt) }), el('span', { class: 'k', text: 'Founded' }), el('span', { class: apart && older > 0 ? 'v win' : 'v', text: day(other.foundedAt) }));
+    const addPlayerStats = () => (out.append(el('span', { class: apart && older < 0 ? 'v win' : 'v', text: day(guild.foundedAt) }), el('span', { class: 'k', text: 'Founded' }), el('span', { class: apart && older > 0 ? 'v win' : 'v', text: day(other.foundedAt) })));
+    if (Number.isFinite(older)) addPlayerStats();
   });
   box.append(el('h3', { text: 'Compare' }), pick, out); return box;
 }
@@ -103,13 +117,14 @@ function profile(guild) {
   const title = el('h2', { class: 'gd-name', tabindex: '-1', text: guild.name }), tags = el('div', { class: 'gd-tags' }, [el('span', { class: 'tag tag-gold', text: '#' + rank + ' by level' })]); if (tier(guild)) tags.append(badge(tier(guild)));
   if (guild.recruiting === true) tags.append(el('span', { class: 'tag tag-good', text: 'Recruiting' }));
   if (guild.peaceful === true) tags.append(el('span', { class: 'tag tag-plain', text: 'Peaceful' }));
-  const hero = el('article', { class: 'gd-pic gd-hero', 'aria-label': guild.name + ' guild profile' }, [guild.banner || !boss ? banner(guild, true) : null, boss ? body(boss, 'guild-leader') : null,
-    el('div', {}, [tags, title, boss ? el('p', { text: 'Led by ' + boss }) : null, guild.description ? el('p', { text: guild.description }) : null])].filter(Boolean));
+  const guildCard = () => (el('article', { class: 'gd-pic gd-hero', 'aria-label': guild.name + ' guild profile' }, [guild.banner || !boss ? banner(guild, true) : null, boss ? body(boss, 'guild-leader') : null,
+  el('div', {}, [tags, title, boss ? el('p', { text: 'Led by ' + boss }) : null, guild.description ? el('p', { text: guild.description }) : null])].filter(Boolean)));
+  const hero = guildCard();
   /* A prestige guild is shown as its statue in the Hall: same skin, same armour, standing guard. */
   if (tier(guild)) prestige().then(all => { const own = all.find(other => other.id === guild.id), now = hero.querySelector('.player-model') ?? hero.querySelector('img.guild-leader'); if (own?.statue && now && open === guild.id) now.replaceWith(statue(own, 'hall-statue', false)); });
   /* Empty and zero numbers say nothing, so they are left out. */
   const stats = [['item/experience_bottle', fullLevel(guild), 'Level'], ['item/name_tag', guild.members, 'Members'], ['item/raw_gold', guild.bankBalance, 'Raw Gold in the bank'], ['item/enchanted_book', guild.totalExperience, 'Guild XP'], ['item/iron_sword', guild.elo, 'Seasonal ELO'], ['item/firework_rocket', guild.activityScore, 'Activity this week']]
-    .filter(([, value]) => value).map(([icon, value, label]) => stat(icon, number(value), label));
+  .filter(([, value]) => value).map(([icon, value, label]) => stat(icon, number(value), label));
   if (guild.foundedAt) stats.push(stat('item/clock_00', day(guild.foundedAt), 'Founded'));
   const side = el('div', { class: 'gd-profile' }, [compare(guild)]);
   $('profile').replaceChildren(act('chip gd-back', '\u2039 All guilds', () => { show(null); $('list').scrollIntoView(); $('search').focus({ preventScroll: true }); }), hero, el('div', { class: 'gd-stats' }, stats), el('div', { class: 'gd-two' }, [roster(guild), side]));
@@ -127,7 +142,8 @@ async function start() {
     if (!Array.isArray(data.items)) throw new Error('Guild data is unavailable. Try again later.');
     items = data.items; stamp = data.guildRosterSyncAt ?? null;
   } catch (error) { $('list').hidden = true; $('status').hidden = false; $('status').textContent = error.message; return; }
-  for (const option of $('sort').options) if (option.value !== 'name' && !items.some(item => item[option.value])) option.remove(), option.hidden = true;
+  const available = option => option.value === 'name' || items.some(item => item[option.value]);
+  for (const option of [...$('sort').options]) if (!available(option)) option.remove();
   $('search').addEventListener('input', () => { limit = PAGE; draw(); });
   $('sort').addEventListener('change', () => { limit = PAGE; draw(); });
   $('more').addEventListener('click', () => { limit += 24; draw(); });
@@ -138,6 +154,6 @@ async function start() {
     try { const data = await api('guilds'); if (Array.isArray(data.items) && data.guildRosterSyncAt !== stamp) { stamp = data.guildRosterSyncAt; refresh(data.items); } } catch { /* keep the last list */ }
   }, 60000);
   if (items.some(item => !item.banner)) fetch('https://market-api.enthusia.info/v1/market', { headers: { Accept: 'application/json' }, credentials: 'omit', signal: AbortSignal.timeout(5000) })
-    .then(response => response.ok ? response.json() : null).then(snapshot => { if (snapshot) refresh(mergeMarketGuildBanners(items, snapshot)); }).catch(() => {});
+  .then(response => response.ok ? response.json() : null).then(snapshot => { if (snapshot) refresh(mergeMarketGuildBanners(items, snapshot)); }).catch(() => {});
 }
 start();

@@ -4,5 +4,5 @@ document.querySelectorAll('[data-mv-pic]').forEach(node => node.replaceWith(icon
 document.querySelector('.news-story-grid')?.addEventListener('click', event => {
   if (!event.target.closest('button.news-story')) return;
   const story = document.querySelector('article.panel.swap'), y = story.getBoundingClientRect().top;
-  if (y < 70 || y > innerHeight * .6) story.scrollIntoView({ block: 'start' });
+  if (y < 70 || y > innerHeight * 0.6) story.scrollIntoView({ block: 'start' });
 });

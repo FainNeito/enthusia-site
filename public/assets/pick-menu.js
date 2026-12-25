@@ -1,5 +1,5 @@
 /* Themed drop-down menus. Every <select class="field"> keeps working as before; this only replaces how it looks and opens.
-   Set option.picture = () => node, or option.note = 'text', to add a picture or a note to a row. Without this script the plain menu shows. */
+Set option.picture = () => node, or option.note = 'text', to add a picture or a note to a row. Without this script the plain menu shows. */
 (function () {
   'use strict';
   const native = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value'), done = new WeakSet(), LONG = 10; let shut = null, serial = 0;
@@ -29,7 +29,32 @@
       const outside = event => { if (!box.contains(event.target) && !button.contains(event.target)) shut?.(); };
       shut = back => { shut = null; box.remove(); button.setAttribute('aria-expanded', 'false'); button.removeAttribute('aria-activedescendant'); removeEventListener('scroll', place, true); removeEventListener('resize', place); removeEventListener('pointerdown', outside, true); if (back) button.focus({ preventScroll: true }); };
       box.addEventListener('focusout', event => { if (event.relatedTarget && !box.contains(event.relatedTarget) && event.relatedTarget !== button) shut?.(); });
-      box.addEventListener('keydown', event => { const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 8, PageUp: -8 }[event.key]; if (step) { event.preventDefault(); mark(at + step); } else if (event.key === 'Enter' || event.key === ' ' && event.target !== find) { event.preventDefault(); if (rows[at]) choose(rows[at].option); } else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); shut?.(true); } else if (event.key === 'Tab') { shut?.(true); } else if (event.key === 'Home' && event.target !== find) { event.preventDefault(); mark(0); } else if (event.key === 'End' && event.target !== find) { event.preventDefault(); mark(rows.length - 1); } else if (!find && event.key.length === 1) { clearTimeout(timer); typed += event.key.toLowerCase(); timer = setTimeout(() => { typed = ''; }, 700); const i = rows.findIndex(row => row.option.textContent.toLowerCase().startsWith(typed)); if (i >= 0) mark(i); } });
+      function typeAhead(event) {
+        if (find || event.key.length !== 1) return;
+        clearTimeout(timer); typed += event.key.toLowerCase(); timer = setTimeout(() => { typed = ''; }, 700); const i = rows.findIndex(row => row.option.textContent.toLowerCase().startsWith(typed)); if (i >= 0) mark(i);
+      }
+      function move(event) {
+        const steps = new Map([['ArrowDown', 1], ['ArrowUp', -1], ['PageDown', 8], ['PageUp', -8]]);
+        const step = steps.get(event.key);
+        if (step) mark(at + step);
+        else if (event.target === find) return false;
+        else if (event.key === 'Home') mark(0);
+        else if (event.key === 'End') mark(rows.length - 1);
+        else return false;
+        return true;
+      }
+      box.addEventListener('keydown', event => {
+        if (move(event)) event.preventDefault();
+        else if (event.key === 'Enter' || event.key === ' ' && event.target !== find) {
+          event.preventDefault();
+          if (rows[at]) choose(rows[at].option);
+        } else if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          shut?.(true);
+        } else if (event.key === 'Tab') shut?.(true);
+        else typeAhead(event);
+      });
       find?.addEventListener('input', () => { fill(); place(); });
       document.body.append(box); fill(); place(); mark(at); button.setAttribute('aria-expanded', 'true'); addEventListener('scroll', place, true); addEventListener('resize', place); addEventListener('pointerdown', outside, true);
       (find && !matchMedia('(pointer:coarse)').matches ? find : list).focus({ preventScroll: true });              // on a phone the keyboard stays down until asked for

@@ -12,15 +12,15 @@ function navigationValues(self, st, v) {
 }
 
 class Component extends window.DesignController {
-  renderVals() {
-    const self = this, st = Object.assign({ menu: '' }, this.state || {}), v = {}, big = st.big || {};
-    navigationValues(self, st, v);
-    for (let n = 0; n < 10; n++) {
-      v['z' + n] = big[n] ? 'big' : '';
-      v['zoom' + n] = function () { self.setState({ big: Object.assign({}, big, { [n]: !big[n] }) }); };
-    }
-    return v;
+renderVals() {
+  const self = this, st = Object.assign({ menu: '' }, this.state || {}), v = {}, big = st.big || {};
+  navigationValues(self, st, v);
+  for (let n = 0; n < 10; n++) {
+    v['z' + n] = big[n] ? 'big' : '';
+    v['zoom' + n] = function () { self.setState({ big: Object.assign({}, big, { [n]: !big[n] }) }); };
   }
+  return v;
+}
 }
 
 (function () {
@@ -32,17 +32,19 @@ class Component extends window.DesignController {
   const ART = new URL('../market/minecraft/vanilla/textures/', HERE), SHOTS = new URL('../screenshots/', HERE);
 
   /* An item for each entry: the first match on its title, or else one for its type, so new entries always get one. */
-  const ITEMS = [
-    [/chapter 2 launches/i, "block/jack_o_lantern"], [/full release/i, "block/grass_block_side"], [/end fight test|guilds form/i, "item/end_crystal"], [/end fight|end event/i, "../../../../ui/dragon-egg"],
-    [/touch grass/i, "block/grass_block_side"], [/death duels and/i, "item/paper"], [/death duel/i, "item/diamond_sword"], [/gold farm/i, "block/raw_gold_block"], [/raw gold|bank/i, "item/raw_gold"],
-    [/asgard raids/i, "block/tnt_side"], [/boopgang raid night/i, "item/netherite_sword"], [/boopgang raid/i, "item/diamond_axe"], [/against everyone/i, "item/mace"], [/vibe raids/i, "item/trident"], [/raid on|last raids/i, "block/tnt_side"],
-    [/siege|betrayal/i, "item/crossbow_standby"], [/declaration|chapter 2 announced/i, "item/goat_horn"], [/war begins/i, "item/netherite_sword"], [/truce|allies/i, "item/lead"], [/enemies/i, "item/iron_sword"], [/level 100/i, "item/nether_star"],
-    [/rebuilds|builders/i, "item/brick"], [/branch/i, "item/wheat_seeds"], [/guilds for everyone/i, "item/diamond_chestplate"], [/guild stalls/i, "item/name_tag"],
-    [/rotator|extended|release date/i, "item/clock_00"], [/moved/i, "item/recovery_compass_16"], [/advertisement event/i, "item/gold_ingot"], [/advertisement|discord created/i, "item/bell"], [/stress test/i, "item/dragon_breath"], [/closed beta/i, "item/redstone"],
-    [/one year/i, "item/cake"], [/1,000/i, "item/totem_of_undying"], [/august update/i, "item/experience_bottle"], [/website|resource pack/i, "item/painting"], [/maintenance|beta closes/i, "item/barrier"], [/auction|store/i, "item/emerald"], [/market delayed/i, "block/barrel_side"], [/market/i, "item/chest_minecart"],
-    [/media event winner/i, "item/golden_helmet"], [/media/i, "item/spyglass"], [/playtest/i, "item/firework_rocket"], [/autoclicker/i, "item/iron_pickaxe"], [/clients/i, "block/crafting_table_front"], [/tournament/i, "item/diamond_helmet"], [/founder|tester/i, "item/name_tag"],
-    [/piecloak/i, "item/pumpkin_pie"], [/wiki/i, "item/writable_book"], [/nether/i, "block/netherrack"], [/eyes of ender/i, "item/ender_eye"], [/host/i, "block/beacon"], [/1\.21/i, "item/diamond_spear"], [/koth/i, "item/golden_helmet"], [/polls/i, "item/paper"], [/plan/i, "item/filled_map"], [/introduced/i, "item/campfire"], [/final open beta/i, "item/snowball"], [/open beta/i, "block/carved_pumpkin"]
-  ];
+  function entryIcons() { return [
+      [/chapter 2 launches/i, "block/jack_o_lantern"], [/full release/i, "block/grass_block_side"], [/end fight test|guilds form/i, "item/end_crystal"], [/end fight|end event/i, "../../../../ui/dragon-egg"],
+      [/touch grass/i, "block/grass_block_side"], [/death duels and/i, "item/paper"], [/death duel/i, "item/diamond_sword"], [/gold farm/i, "block/raw_gold_block"], [/raw gold|bank/i, "item/raw_gold"],
+      [/asgard raids/i, "block/tnt_side"], [/boopgang raid night/i, "item/netherite_sword"], [/boopgang raid/i, "item/diamond_axe"], [/against everyone/i, "item/mace"], [/vibe raids/i, "item/trident"], [/raid on|last raids/i, "block/tnt_side"],
+      [/siege|betrayal/i, "item/crossbow_standby"], [/declaration|chapter 2 announced/i, "item/goat_horn"], [/war begins/i, "item/netherite_sword"], [/truce|allies/i, "item/lead"], [/enemies/i, "item/iron_sword"], [/level 100/i, "item/nether_star"],
+      [/rebuilds|builders/i, "item/brick"], [/branch/i, "item/wheat_seeds"], [/guilds for everyone/i, "item/diamond_chestplate"], [/guild stalls/i, "item/name_tag"],
+      [/rotator|extended|release date/i, "item/clock_00"], [/moved/i, "item/recovery_compass_16"], [/advertisement event/i, "item/gold_ingot"], [/advertisement|discord created/i, "item/bell"], [/stress test/i, "item/dragon_breath"], [/closed beta/i, "item/redstone"],
+      [/one year/i, "item/cake"], [/1,000/i, "item/totem_of_undying"], [/august update/i, "item/experience_bottle"], [/website|resource pack/i, "item/painting"], [/maintenance|beta closes/i, "item/barrier"], [/auction|store/i, "item/emerald"], [/market delayed/i, "block/barrel_side"], [/market/i, "item/chest_minecart"],
+      [/media event winner/i, "item/golden_helmet"], [/media/i, "item/spyglass"], [/playtest/i, "item/firework_rocket"], [/autoclicker/i, "item/iron_pickaxe"], [/clients/i, "block/crafting_table_front"], [/tournament/i, "item/diamond_helmet"], [/founder|tester/i, "item/name_tag"],
+      [/piecloak/i, "item/pumpkin_pie"], [/wiki/i, "item/writable_book"], [/nether/i, "block/netherrack"], [/eyes of ender/i, "item/ender_eye"], [/host/i, "block/beacon"], [/1\.21/i, "item/diamond_spear"], [/koth/i, "item/golden_helmet"], [/polls/i, "item/paper"], [/plan/i, "item/filled_map"], [/introduced/i, "item/campfire"], [/final open beta/i, "item/snowball"], [/open beta/i, "block/carved_pumpkin"]
+    ];
+  }
+  const ITEMS = entryIcons();
   const BY_KIND = { milestone: "item/nether_star", event: "item/firework_rocket", update: "item/writable_book", guild: "item/iron_sword", community: "item/cake" };
   /* Gallery screenshots whose own caption describes the entry. Entries that already carry a screenshot keep it. */
   const MORE_SHOTS = new Map([['Guilds form for the End fight', ['slide-11', 'ScarEye banner']], ['Raid on ScarEye', ['slide-18', 'ScarEye base']], ['1.21.11 update', ['slide-02', 'First Survival Games']], ['Guild KOTH and combat logging', ['slide-05', 'Open Beta KOTH arena']]]);
@@ -192,7 +194,7 @@ class Component extends window.DesignController {
   $('order').addEventListener('click', function () { newest = !newest; window.EnthusiaHistoryOrder(newest ? 'newest' : 'oldest'); $('order').textContent = newest ? 'Oldest first' : 'Newest first'; draw(); });
   function follow() { const key = location.hash.slice(1);
     if (key.startsWith('find=')) { kind.value = 'all'; search.value = decodeURIComponent(key.slice(5)); was = false; filter(); bar.scrollIntoView(); return; }
-    if (names.has(key)) { search.value = ''; kind.value = 'all'; was = false; choose(key); } }
+  if (names.has(key)) { search.value = ''; kind.value = 'all'; was = false; choose(key); } }
   window.addEventListener('hashchange', follow);
   draw(); follow();
 })();

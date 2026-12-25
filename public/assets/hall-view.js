@@ -1,5 +1,5 @@
 /* Hall of Fame: one trophy on stage with the winners in 3D, and the whole wall below.
-   The published list repeats a win as a champion, a trophy and a first; those are joined here by date and name. */
+The published list repeats a win as a champion, a trophy and a first; those are joined here by date and name. */
 import { api, el } from './community-dom.js';
 import { act, body, day, head, icon, stat } from './page-kit.js';
 import { hallDescription, hallItems, hallTitle, trophyDate } from './halloffame-model.js';
@@ -29,14 +29,16 @@ function stage() {
   const pic = el('i'), one = open; pic.style.backgroundImage = 'url("' + new URL('screenshots/' + one.shot + '.webp', import.meta.url).href + '")';
   const cast = one.podium ?? (one.star ? [one.star, ...one.winners] : one.winners), set = listed(), i = set.indexOf(one), go = step => { show(set[(i + step + set.length) % set.length]); };
   const turn = (text, step, label) => { const b = act('btn btn-gold hf-turn', text, () => { go(step); $('stage').querySelector('[aria-label="' + label + '"]')?.focus(); }); b.setAttribute('aria-label', label); return b; };
-  $('stage').replaceChildren(...[el('div', { class: 'mh-shot', 'aria-hidden': 'true' }, [pic]), el('div', { class: 'gd-tags hf-tags' }, [one.champion ? el('span', { class: 'tag tag-gold', text: 'Reigning champion' }) : null, one.first ? el('span', { class: 'tag tag-red', text: 'First ever' }) : null, one.waiting ? el('span', { class: 'tag tag-plain', text: 'To be decided' }) : null].filter(Boolean)),
-    cast.length ? el('ol', { class: 'lx-podium hf-cast' + (one.podium ? '' : ' hf-line'), 'aria-label': one.podium ? 'Podium' : 'Winners' }, cast.map((name, n) => figure(name, n + 1, Boolean(one.podium), one.star ? n === 0 : true))) : el('div', { class: 'hf-open' }, [icon(one.icon)]),
-    el('div', { class: 'hf-text', 'aria-live': 'polite' }, [el('h2', { text: one.event }), one.text ? el('p', { text: one.text }) : null, one.date ? el('p', { class: 'hf-day', text: day(one.date) }) : null].filter(Boolean)), set.length > 1 ? turn('\u2039', -1, 'Previous trophy') : null, set.length > 1 ? turn('\u203a', 1, 'Next trophy') : null].filter(Boolean));
+  const podiumModels = () => (cast.length ? el('ol', { class: 'lx-podium hf-cast' + (one.podium ? '' : ' hf-line'), 'aria-label': one.podium ? 'Podium' : 'Winners' }, cast.map((name, n) => figure(name, n + 1, Boolean(one.podium), one.star ? n === 0 : true))) : el('div', { class: 'hf-open' }, [icon(one.icon)]));
+  const podiumHeader = () => (el('div', { class: 'gd-tags hf-tags' }, [one.champion ? el('span', { class: 'tag tag-gold', text: 'Reigning champion' }) : null, one.first ? el('span', { class: 'tag tag-red', text: 'First ever' }) : null, one.waiting ? el('span', { class: 'tag tag-plain', text: 'To be decided' }) : null].filter(Boolean)));
+  $('stage').replaceChildren(...[el('div', { class: 'mh-shot', 'aria-hidden': 'true' }, [pic]), podiumHeader(),
+    podiumModels(),
+  el('div', { class: 'hf-text', 'aria-live': 'polite' }, [el('h2', { text: one.event }), one.text ? el('p', { text: one.text }) : null, one.date ? el('p', { class: 'hf-day', text: day(one.date) }) : null].filter(Boolean)), set.length > 1 ? turn('\u2039', -1, 'Previous trophy') : null, set.length > 1 ? turn('\u203a', 1, 'Next trophy') : null].filter(Boolean));
 }
 function wall() {
   const set = listed(); $('eras').replaceChildren(...ERAS.filter(([key]) => key === 'all' || trophies.some(one => one.era === key)).map(([key, text]) => { const b = act('chip', text, () => { only = key; holder = ''; pick(); $('eras').querySelector('[aria-pressed=true]').focus(); }); b.setAttribute('aria-pressed', String(!holder && key === only)); return b; }), ...(holder ? [(() => { const b = act('chip', holder + ' \u00d7', () => { holder = ''; pick(); }); b.setAttribute('aria-pressed', 'true'); b.setAttribute('aria-label', 'Stop showing only ' + holder); return b; })()] : []));
   $('wall').replaceChildren(...set.map(one => { const names = one.star ? [one.star, ...one.winners] : one.winners, b = act('hf-tile' + (one.waiting ? ' waiting' : ''), '', () => { show(one); $('stage').scrollIntoView({ block: 'center' }); }); b.setAttribute('aria-pressed', String(one === open));
-    b.append(icon(one.icon), el('span', { class: 'hf-what' }, [one.champion ? el('span', { class: 'hf-champ', title: 'Reigning champion' }, [el('i'), 'Champion']) : null, el('b', { text: one.event }), el('small', { text: one.waiting ? 'To be decided' : names.join(', ') })].filter(Boolean)), el('span', { class: 'hf-faces', 'aria-hidden': 'true' }, names.slice(0, 3).map(face))); return b; }));
+  b.append(icon(one.icon), el('span', { class: 'hf-what' }, [one.champion ? el('span', { class: 'hf-champ', title: 'Reigning champion' }, [el('i'), 'Champion']) : null, el('b', { text: one.event }), el('small', { text: one.waiting ? 'To be decided' : names.join(', ') })].filter(Boolean)), el('span', { class: 'hf-faces', 'aria-hidden': 'true' }, names.slice(0, 3).map(face))); return b; }));
 }
 function show(one) { open = one; stage(); wall(); history.replaceState(null, '', '#' + encodeURIComponent(one.id)); }
 function pick() { const set = listed(); open = set.includes(open) ? open : set.find(one => !one.waiting) ?? set[0]; stage(); wall(); }

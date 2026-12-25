@@ -1,5 +1,5 @@
 /* Events: the next start on stage with a countdown, a month to tap through, and past events linked to their trophies.
-   Same feeds as before: competitions, event schedule, event results, KOTH matches, and the KOTH rotation in koth-calendar.js. */
+Same feeds as before: competitions, event schedule, event results, KOTH matches, and the KOTH rotation in koth-calendar.js. */
 import { nextKothSlots, kothEntries } from './koth-calendar.js';
 import { api, el } from './community-dom.js';
 import { act, head, icon } from './page-kit.js';
@@ -30,11 +30,12 @@ function stage() {
   next = soon; $('stage').hidden = !soon; if (!soon) return;
   const [, pic, bg] = look(soon.title), back = el('i'), [name, place] = soon.title.split(' · '), after = slots(soon.date.valueOf(), new Date(soon.date.valueOf() + 80 * HOUR)).slice(0, 3); back.style.backgroundImage = shot(bg);
   const last = koth.find(row => row.period === 'past');
-  $('stage').replaceChildren(...[el('div', { class: 'mh-shot', 'aria-hidden': 'true' }, [back]), el('div', { class: 'ec-next' }, [
+  const eventHeader = () => (el('div', { class: 'ec-next' }, [
     el('span', { class: 'tag ' + (now ? 'tag-red' : 'tag-gold'), text: now ? 'Live now' : 'Next event' }), el('h2', {}, [icon(pic), name]), el('p', { text: [place, now ? 'Started ' + clock(soon.date) : soon.timed ? long(soon.date) + ' at ' + clock(soon.date) : long(soon.date)].filter(Boolean).join(' · ') }),
     now ? el('p', { class: 'ec-go', text: 'The hill is open. Get in there!' }) : el('div', { class: 'ec-count', role: 'timer', 'aria-label': 'Time until it starts' }, ['Days', 'Hours', 'Minutes', 'Seconds'].map(unit => el('span', {}, [el('b', { 'data-ec-unit': unit, text: '0' }), unit]))),
-    el('div', { class: 'ec-acts' }, [now ? null : act('btn btn-gold', 'Add to calendar', save), act('btn btn-dark', 'How it works', () => guide(/koth|king|blitz/i.test(soon.title) ? 'king-of-the-hill' : null, true))].filter(Boolean))]),
-    !now && after.length ? el('div', { class: 'ec-after' }, [el('b', { text: 'After that' }), el('ul', { role: 'list' }, after.map(row => el('li', {}, [el('span', { text: row.title.split(' · ')[0] }), el('span', { text: (same(row.date, new Date()) ? 'Today' : same(row.date, midnight(new Date(), 1)) ? 'Tomorrow' : row.date.toLocaleDateString(undefined, { weekday: 'long' })) + ', ' + clock(row.date) })]))), el('p', { text: 'Shown in your own time. Check /koth schedule in-game for changes.' }), last ? el('p', { text: ['Latest match', last.label, last.summary].filter(Boolean).join(' · ') }) : null].filter(Boolean)) : null].filter(Boolean));
+  el('div', { class: 'ec-acts' }, [now ? null : act('btn btn-gold', 'Add to calendar', save), act('btn btn-dark', 'How it works', () => guide(/koth|king|blitz/i.test(soon.title) ? 'king-of-the-hill' : null, true))].filter(Boolean))]));
+  $('stage').replaceChildren(...[el('div', { class: 'mh-shot', 'aria-hidden': 'true' }, [back]), eventHeader(),
+  !now && after.length ? el('div', { class: 'ec-after' }, [el('b', { text: 'After that' }), el('ul', { role: 'list' }, after.map(row => el('li', {}, [el('span', { text: row.title.split(' · ')[0] }), el('span', { text: (same(row.date, new Date()) ? 'Today' : same(row.date, midnight(new Date(), 1)) ? 'Tomorrow' : row.date.toLocaleDateString(undefined, { weekday: 'long' })) + ', ' + clock(row.date) })]))), el('p', { text: 'Shown in your own time. Check /koth schedule in-game for changes.' }), last ? el('p', { text: ['Latest match', last.label, last.summary].filter(Boolean).join(' · ') }) : null].filter(Boolean)) : null].filter(Boolean));
   tick();
 }
 function tick() {
@@ -56,8 +57,11 @@ function days() {
   for (let n = 1; n <= count; n++) {
     const d = new Date(month.getFullYear(), month.getMonth(), n), here = rows.filter(row => row.date && same(row.date, d)), open = here.length || d >= midnight(now);
     const node = open ? act('ec-day', String(n), () => { picked = picked && same(picked, d) ? null : d; draw(); grid.querySelector('[data-n="' + n + '"]')?.focus({ preventScroll: true }); if (innerWidth <= 960) $('title').scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' }); }) : el('span', { class: 'ec-day', text: String(n) });
-    node.dataset.n = n; if (same(d, now)) node.setAttribute('aria-current', 'date'); if (here.length) node.classList.add(here.some(row => row.period !== 'past') ? 'on' : 'won');
-    if (open) { node.setAttribute('aria-pressed', String(Boolean(picked && same(picked, d)))); node.setAttribute('aria-label', short(d) + (here.length ? ' · ' + here.map(row => row.title).join(', ') : '')); } grid.append(node);
+    function markDay() {
+      node.dataset.n = n; if (same(d, now)) node.setAttribute('aria-current', 'date'); if (here.length) node.classList.add(here.some(row => row.period !== 'past') ? 'on' : 'won');
+      if (open) { node.setAttribute('aria-pressed', String(Boolean(picked && same(picked, d)))); node.setAttribute('aria-label', short(d) + (here.length ? ' · ' + here.map(row => row.title).join(', ') : '')); } grid.append(node);
+    }
+    markDay();
   }
 }
 
@@ -67,13 +71,15 @@ const face = name => { const guild = guilds.get(plain(name)) ?? (OLD_GUILDS.incl
 function entry(row) {
   const [, pic, bg] = look(row.title), won = trophies.get(plain(row.title)), thumb = el('span', { class: 'ec-thumb', 'aria-hidden': 'true' }); thumb.style.backgroundImage = shot(bg);
   return el('li', { class: 'panel ec-row', id: row.id, tabindex: '-1' }, [thumb, el('div', {}, [
-    el('h3', {}, [icon(pic), row.title]), el('p', { class: 'ec-when', text: [row.label, row.date && (row.timed ? long(row.date) + ', ' + clock(row.date) : short(row.date))].filter(Boolean).join(' · ') }), row.summary && !row.id?.startsWith('winterfell') ? el('p', { text: row.summary }) : null,
-    won?.names.length ? el('span', { class: 'ec-faces', 'aria-hidden': 'true' }, won.names.slice(0, 4).map(face)) : null,
-    won ? el('a', { class: 'btn btn-gold', href: 'halloffame.html#' + encodeURIComponent(won.id), text: 'See the trophy' }) : row.href ? el('a', { class: 'btn btn-gold', href: row.href, text: 'View competition' }) : null].filter(Boolean))]);
+      el('h3', {}, [icon(pic), row.title]), el('p', { class: 'ec-when', text: [row.label, row.date && (row.timed ? long(row.date) + ', ' + clock(row.date) : short(row.date))].filter(Boolean).join(' · ') }), row.summary && !row.id?.startsWith('winterfell') ? el('p', { text: row.summary }) : null,
+      won?.names.length ? el('span', { class: 'ec-faces', 'aria-hidden': 'true' }, won.names.slice(0, 4).map(face)) : null,
+  won ? el('a', { class: 'btn btn-gold', href: 'halloffame.html#' + encodeURIComponent(won.id), text: 'See the trophy' }) : row.href ? el('a', { class: 'btn btn-gold', href: row.href, text: 'View competition' }) : null].filter(Boolean))]);
 }
 function notes(list) {
   const out = []; if (delayed) out.push('KOTH updates are delayed. Check /koth in-game.');
-  if (!picked && period === 'upcoming' && silent.has('Event schedule')) out.push('Other server event times haven\u2019t been posted yet.'); if (!picked && period === 'past' && silent.has('Event results')) out.push('Recent server results haven\u2019t been posted yet.');
+  const scheduleMissing = () => (!picked && period === 'upcoming' && silent.has('Event schedule'));
+  if (scheduleMissing()) out.push('Other server event times haven\u2019t been posted yet.'); const resultsMissing = () => (!picked && period === 'past' && silent.has('Event results'));
+  if (resultsMissing()) out.push('Recent server results haven\u2019t been posted yet.');
   if (missing.length) out.push('Temporarily unavailable: ' + missing.join(', ') + '.'); if (!list) out.unshift(picked ? 'Nothing listed for this day.' : 'No ' + period + ' events right now.'); return out.join(' ');
 }
 const all = () => entries.concat(koth.filter(row => row.period !== 'active' || row === live()));
@@ -101,7 +107,7 @@ async function load() {
   const feeds = [['Competition schedule', '/api/competitions', data => data.competitions.map(contest).filter(Boolean)],
     ['Event schedule', '/api/events/schedule', data => [['Server event', data.physicalEvents?.nextEventAt], ['Event voting', data.physicalEvents?.nextVoteAt], ['Chat event', data.chatEvents?.nextChatEventAt]].map(([title, value]) => ({ title, date: date(value), period: 'upcoming', label: 'Scheduled', timed: true })).filter(row => row.date >= new Date())],
     ['Event results', '/api/events/stats', data => data.recentEvents.map(item => ({ title: item.eventType, date: date(item.date), period: 'past', summary: item.winner ? 'Winner · ' + item.winner : '', label: 'Result' }))],
-    ['Historical results', new URL('event-results.json', import.meta.url), data => data.map(item => ({ ...item, date: date(item.date + 'T12:00:00'), period: 'past', label: 'Result' }))]];
+  ['Historical results', new URL('event-results.json', import.meta.url), data => data.map(item => ({ ...item, date: date(item.date + 'T12:00:00'), period: 'past', label: 'Result' }))]];
   silent.clear(); missing.length = 0; const answers = await Promise.allSettled(feeds.map(async ([name, url, read]) => { const data = await json(url); if (data.status === 'unpublished') { silent.add(name); return []; } if (data.ok === false) throw new Error('Feed unavailable'); return read(data); }));
   entries = answers.flatMap((answer, i) => { if (answer.status === 'fulfilled') return answer.value; missing.push(feeds[i][0]); return []; }); entries.forEach((row, i) => { row.id = 'calendar-entry-' + i; }); stage(); draw();
 }

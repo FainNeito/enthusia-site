@@ -1,16 +1,24 @@
 /* Hall of Prestige statues: each guild's own choice of armour, skin, plinth and title, exactly as its NPC wears them in-game.
-   guild.statue = { skin, title, color, plinth, armor: { head, chest, legs, feet } }, each piece { m, t, c, dye, asset }.
-   A piece a guild has not picked falls back to its prestige tier's armour, the rule LumaGuilds uses (HallArmorMaterial.forTier). */
+guild.statue = { skin, title, color, plinth, armor: { head, chest, legs, feet } }, each piece { m, t, c, dye, asset }.
+A piece a guild has not picked falls back to its prestige tier's armour, the rule LumaGuilds uses (HallArmorMaterial.forTier). */
 import { api, el } from '../community-dom.js';
 import { act, body, ROMAN } from '../page-kit.js';
 const TIER = tier => tier >= 6 ? 'netherite' : tier === 5 ? 'golden' : tier >= 3 ? 'diamond' : 'iron';
 /* How each Hall theme writes a guild's name, its colour, and the block under the statue. */
 const THEMES = { gilded: ['\u2726 Name \u2726', '#e8b528'], ember: ['\u00bb Name \u00ab', '#ff6a2a'], winged: ['\u2766 Name \u2766', '#f4f4f4'], tidal: ['\u2248 Name \u2248', '#3d7bff'], radiant: ['\u2600 Name \u2600', '#ffe27a'], crowned: ['\u265b Name \u265b', '#a96bff'] };
 export function statue(guild, cls = 'hall-statue', plinth = true) {
-  const look = guild.statue ?? {}, armor = look.armor ?? {}, gear = { hand: 'item/netherite_sword' };
-  for (const part of ['head', 'chest', 'legs', 'feet']) gear[part] = armor[part] ?? { m: TIER(guild.tier) };
+  const look = guild.statue ?? {};
+  const equipment = () => {
+    const armor = look.armor ?? {}, gear = { hand: 'item/netherite_sword' };
+    for (const part of ['head', 'chest', 'legs', 'feet']) gear[part] = armor[part] ?? { m: TIER(guild.tier) };
+    return gear;
+  };
+  const gear = equipment();
   const img = body(look.skinId || look.skin || 'Steve', cls); img.alt = guild.name + ' statue' + (look.skin ? ', ' + look.skin : ''); img.dataset.gear = JSON.stringify(gear);
-  if (plinth) img.dataset.plinth = THEMES[look.plinth] ? look.plinth : 'plain'; if (THEMES[look.color]) img.dataset.glow = THEMES[look.color][1]; return img;
+  function paintStatue() {
+    if (plinth) img.dataset.plinth = THEMES[look.plinth] ? look.plinth : 'plain'; if (THEMES[look.color]) img.dataset.glow = THEMES[look.color][1]; return img;
+  }
+  return paintStatue();
 }
 let feed; export const prestige = () => feed ??= api('prestige').then(data => data.guilds ?? []).catch(() => []);
 

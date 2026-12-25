@@ -14,9 +14,13 @@ function paint(rule, word) {
 function search() {
   const words = plain(find.value).split(/\s+/).filter(word => word.length > 1); let total = 0;
   for (const rule of rules) { clean(rule); const text = plain(rule.textContent), hit = words.every(word => text.includes(word)); rule.hidden = !hit; if (hit) { total++; for (const word of words) paint(rule, word); } }
-  for (const [i, section] of sections.entries()) { if (words.length) section.removeAttribute('name'); const any = section.querySelector('.rl-rule:not([hidden])'); section.hidden = !any; section.open = words.length ? Boolean(any) : i === 0; }
-  if (!words.length) for (const section of sections) section.setAttribute('name', 'rules');
-  $('rl-count').textContent = !words.length ? 'Or open a section below.' : total ? total + (total === 1 ? ' rule' : ' rules') + ' found.' : 'No rule uses those words. If you are unsure, open a ticket.';
+  function updateSections() {
+    for (const [i, section] of sections.entries()) { if (words.length) section.removeAttribute('name'); const any = section.querySelector('.rl-rule:not([hidden])'); section.hidden = !any; section.open = words.length ? Boolean(any) : i === 0; }
+    if (!words.length) for (const section of sections) section.setAttribute('name', 'rules');
+  }
+  updateSections();
+  const searchSummary = () => (!words.length ? 'Or open a section below.' : total ? total + (total === 1 ? ' rule' : ' rules') + ' found.' : 'No rule uses those words. If you are unsure, open a ticket.');
+  $('rl-count').textContent = searchSummary();
 }
 find.addEventListener('input', search);
 
@@ -36,14 +40,14 @@ document.addEventListener('click', async event => {
 for (const section of sections) section.querySelector('summary').addEventListener('click', () => setTimeout(() => { if (section.open && section.getBoundingClientRect().top < 0) section.scrollIntoView({ block: 'start' }); }, 0));
 
 /* ---- mod checker ----
-   [name, answer, rule, words to find in that rule, other names people type]. An entry only shows while its rule still names it,
-   so an edited rule can never disagree with this list; the reason shown is the rule's own sentence. */
+[name, answer, rule, words to find in that rule, other names people type]. An entry only shows while its rule still names it,
+so an edited rule can never disagree with this list; the reason shown is the rule's own sentence. */
 const YES = ['Allowed', 'tag-good'], LIMIT = ['Allowed with limits', 'tag-gold'], NO = ['Not allowed', 'tag-red'];
 const LIST = [...'Sodium,OptiFine,Lithium,FerriteCore,ImmediatelyFast,Entity Culling,Replay Mod,Freelook,Mouse Tweaks,AppleSkin,Simple Voice Chat,ShulkerBoxTooltip,Mod Menu,BetterF3'.split(',').map(name => [name, YES, '7-1', name, '']), ['Iris', YES, '7-1', 'Iris', 'shaders'], ['Shaders', YES, '7-1', 'shaders', 'iris'],
   ['Minimap', LIMIT, '7-1', 'minimap', 'xaero journeymap voxelmap map mod'], ['World map', LIMIT, '7-1', 'world map', 'xaero journeymap map mod'], ['Litematica', LIMIT, '7-2', 'Litematica is allowed', 'schematic hologram'], ['Tweakeroo', LIMIT, '7-2', 'Tweakeroo is allowed', ''],
   ['Autoclicker', LIMIT, '7-3', 'approved', 'auto clicker clicker afk'], ['Auto-reconnect', LIMIT, '4-3', 'auto-reconnect', 'autoreconnect'], ['Headless client', LIMIT, '4-3', 'headless client', 'afk client'], ['Chunk loader', LIMIT, '6-5', '', 'chunkloader'], ['Macros', LIMIT, '8-3', 'macros must', 'macro'], ['VPN', LIMIT, '4-4', 'VPN use', 'proxy'],
   ['X-Ray', NO, '8-1', 'X-Ray', 'xray'], ['ESP', NO, '8-1', 'ESP', 'wallhack'], ['Tracers', NO, '8-1', 'tracers', ''], ['Cave or ore finder', NO, '8-1', 'ore finders', ''], ['Player finder', NO, '8-1', 'player finders', ''], ['Entity radar', NO, '8-1', 'entity radar', ''], ['Freecam', NO, '8-1', 'Freecam', 'free cam'], ['Hacked client', NO, '8-1', 'hacked clients', 'hacks cheats cheat client'],
-  ['Baritone', NO, '8-2', 'Baritone', 'pathfinding auto walk'], ['Inventory sorter', NO, '8-2', 'sorting', 'sort'], ['Easy Place', NO, '8-3', 'Easy Place', ''], ['Printer Mode', NO, '8-3', 'Printer Mode', 'litematica printer schematic printer']];
+['Baritone', NO, '8-2', 'Baritone', 'pathfinding auto walk'], ['Inventory sorter', NO, '8-2', 'sorting', 'sort'], ['Easy Place', NO, '8-3', 'Easy Place', ''], ['Printer Mode', NO, '8-3', 'Printer Mode', 'litematica printer schematic printer']];
 const sentences = rule => [...rule.querySelectorAll('p')].flatMap(p => p.textContent.match(/[^.]+\./g) ?? []).map(text => text.trim());
 const known = LIST.map(([name, answer, rule, words, also]) => { const at = $('rule-' + rule); return { name, answer, rule, also, why: at ? sentences(at).filter(text => plain(text).includes(plain(words))) : [] }; }).filter(entry => entry.why.length);
 const squash = text => plain(text).replace(/[^a-z0-9]/g, '');

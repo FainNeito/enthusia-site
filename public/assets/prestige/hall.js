@@ -1,5 +1,6 @@
 import {api,el} from '../community-dom.js?v=prestige';
 import {playerHead} from '../exact-player-profile.js';
+import {fullLevel} from '../page-kit.js';
 
 const date = value => new Date(value).toLocaleDateString('en-US', {month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
 const gold = value => value==null ? null : value.toLocaleString('en-US') + ' gold';
@@ -123,7 +124,7 @@ function renderLadder(snapshot, tiers, guilds, players) {
     for (const g of group) {
       const banner=guildBanner(g);
       const summary=el('summary',{},[banner,el('span',{},[
-        el('strong',{text:'#' + g.hallRank + ' ' + g.name}),el('small',{text:[g.tag,'Level ' + g.level,g.memberCount+' members'].join(' · ')}),
+        el('strong',{text:'#' + g.hallRank + ' ' + g.name}),el('small',{text:[g.tag,'Level ' + fullLevel({prestige:g.tier,level:g.level}),g.memberCount+' members'].join(' · ')}),
         el('small',{text:'Prestige ' + tier.roman + ' since ' + date(g.reachedAt)})]),badge(g.tier,32)]);
       const card=el('details',{class:'tip guild-card',id:'g-'+g.id},[summary,
         el('a',{class:'btn btn-dark',href:'guilds.html#'+encodeURIComponent(g.id),text:'View guild profile'}),

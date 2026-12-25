@@ -436,6 +436,46 @@ test('quest feed fails closed until signed data exists, projects privacy, and us
   assert.equal((await signed(db,input,'quest-older-12345')).status,409);
   assert.equal((await (await request(db,'guildquests')).json()).generatedAt,newer.generatedAt);
 });
+test('a stale saved quest week gives way to a newer live one, and stays when the server does not answer',async()=>{
+  const {db,sql}=database();const savedFetch=globalThis.fetch;
+  const old={...guildQuestPreview(),generatedAt:new Date(Date.now()-864000000).toISOString()};
+  const fresh={...guildQuestPreview(),generatedAt:new Date().toISOString()};
+  const extra={env:{GUILDS_DIRECTORY_API_URL:'https://guilds.example/api/community/guild-directory',GUILDS_API_BEARER:'test-secret'}};
+  const read=async()=>(await request(db,'guildquests','GET',undefined,extra)).json();
+  try {
+    assert.equal((await signed(db,old,'quest-stale-12345')).status,200);
+    globalThis.fetch=async url=>{assert.equal(String(url),'https://guilds.example/api/community/guildquests');return Response.json(fresh);};
+    const live=await read();assert.equal(live.generatedAt,fresh.generatedAt);assert.equal(live.stale,false);
+    globalThis.fetch=async()=>new Response(null,{status:503});
+    const kept=await read();assert.equal(kept.generatedAt,old.generatedAt);assert.equal(kept.stale,true);
+  } finally {globalThis.fetch=savedFetch;sql.close();}
+});
+test('an older roster sync adds ranks to a newer full directory without hiding guilds or changing member counts',async()=>{
+  const {db,sql}=database();const savedFetch=globalThis.fetch;
+  const known='23d9b7de-38cb-4ae1-9d3f-1bf124b0a34f',added='87654321-4321-4321-4321-cba987654321',unnamed='12345678-1234-4234-8234-123456789abc';
+  const rank=(name,priority,members)=>({name,priority,members});
+  const rosters={kind:'guild-rosters',generatedAt:new Date(Date.now()-864000000).toISOString(),items:[
+    {id:known,name:'Vibe',members:2,rankGroups:[rank('Owner',0,['Boss']),rank('Member',1,['Gone'])]},
+    {id:unnamed,name:'Unnamed',members:1,rankGroups:[rank('Owner',0,['Solo'])]}]};
+  const ids=['11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222'],now=new Date().toISOString();
+  const entry=(id,name,memberUuids)=>({id,name,level:10,prestige:0,memberUuids,memberCount:memberUuids.length});
+  const entries=[entry(known,'Vibe',ids),entry(added,'Brand new',[ids[0]]),entry(unnamed,'Unnamed',[known,added,unnamed])];
+  try {
+    assert.equal((await signed(db,rosters,'roster-older-directory','GUILD_ROSTER_INGEST_SECRET')).status,200);
+    globalThis.fetch=async url=>{
+      if(String(url).includes('market-api'))return Response.json({stalls:[]});
+      if(String(url).includes('playtime-active-all'))return Response.json({generatedAt:now,players:[{uuid:ids[0],username:'Boss'},{uuid:ids[1],username:'Newcomer'}]});
+      return Response.json({generatedAt:now,directoryRevision:'a'.repeat(64),total:3,offset:0,nextOffset:null,entries});
+    };
+    const data=await (await request(db,'guilds','GET',undefined,{env:{GUILDS_DIRECTORY_API_URL:'https://guilds.example/api/community/guild-directory',GUILDS_API_BEARER:'test-secret'}})).json();
+    const find=id=>data.items.find(guild=>guild.id===id);
+    assert.equal(data.items.length,3);assert.equal(find(added).name,'Brand new');
+    assert.deepEqual(find(known).rankGroups,[rank('Owner',0,['Boss']),rank('Member',1,[]),rank('Rank unavailable',null,['Newcomer'])]);
+    assert.equal(find(known).members,2);assert.equal(find(known).rosterCapturedAt,undefined);
+    assert.equal(find(unnamed).members,3);assert.deepEqual(find(unnamed).membersList,['Solo']);
+    assert.equal(find(unnamed).rosterCapturedAt,rosters.generatedAt);assert.equal(data.guildRosterStale,true);
+  } finally {globalThis.fetch=savedFetch;sql.close();}
+});
 test('draft isolation, publishing, revision conflict and audit are persisted',async()=>{
   const {db,sql}=database();
   assert.equal((await request(db,'admin/news','POST',news)).status,200);

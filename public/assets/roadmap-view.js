@@ -1,9 +1,9 @@
 /* Roadmap: one stage at a time, filtered by what you care about. */
-import { el } from './community-dom.js';
+import { api, el } from './community-dom.js';
 import { icon } from './page-kit.js';
-import { one, every, records, none, chips, failed } from './more-kit.js';
-const AREAS = [['world', 'World', 'grass_block'], ['guilds', 'Guilds', 'white_banner'], ['pvp', 'PvP', 'iron_sword'], ['building', 'Building', 'bricks'], ['economy', 'Economy', 'raw_gold']], STAGE = { live: ['Live', 'tag-good'], next: ['Dated', 'tag-gold'], later: ['Planned', 'tag-plain'] };
-const EMPTY = { live: 'Nothing live for that yet.', next: 'Nothing dated for that yet.', later: 'Nothing planned for that yet.' };
+import { one, every, none, chips, failed } from './more-kit.js';
+const AREAS = [['world', 'World', 'grass_block'], ['guilds', 'Guilds', 'white_banner'], ['pvp', 'PvP', 'iron_sword'], ['building', 'Building', 'bricks'], ['economy', 'Economy', 'raw_gold']], STAGE = { live: ['Live', 'tag-good'], next: ['Coming next', 'tag-gold'], later: ['Planned', 'tag-plain'] };
+const EMPTY = { live: 'Nothing live for that yet.', next: 'Nothing coming up for that yet.', later: 'Nothing planned for that yet.' };
 let stage = 'live', area = '', items = [];
 const of = (s, a = area) => items.filter(item => item.stage === s && (!a || item.area === a));
 function draw() {
@@ -14,7 +14,7 @@ function draw() {
 every('pic').forEach(node => node.replaceWith(icon(node.dataset.mvPic)));
 every('stage').forEach(button => button.addEventListener('click', () => { stage = button.dataset.mvStage; draw(); }));
 try {
-  items = (await records('roadmap')).map(item => item.stage ? item : { stage: item.tags?.find(tag => STAGE[tag]) ?? 'later', area: item.category?.toLowerCase() ?? 'building', title: item.title, body: item.body, links: item.target ? [[item.target, 'Read more']] : [] });
+  items = (await api('roadmap')).items.map(item => item.stage ? item : { stage: item.tags?.find(tag => STAGE[tag]) ?? 'later', area: item.category?.toLowerCase() ?? 'building', title: item.title, body: item.body, links: item.target ? [[item.target, 'Read more']] : [] });
   chips(one('areas'), [['', 'All', items.length], ...AREAS.map(([key, text]) => [key, text, items.filter(item => item.area === key).length])], '', key => { area = key; if (!of(stage).length) stage = Object.keys(STAGE).find(s => of(s).length) ?? stage; draw(); });
   draw();
 } catch (error) { failed(one('list'), error); }

@@ -1,5 +1,6 @@
 window.ENTHUSIA = {
   serverIp: "enthusia.net",
+  bedrockIp: "bedrock.enthusia.net",
   tebexUrl: "https://enthusia-shop.tebex.io/",
   discordInvite: "https://discord.gg/5ccgDCmNSc",
   discordServerId: "1410303324745371709",
@@ -22,7 +23,7 @@ window.ENTHUSIA = {
         id: "balance-active-all",
         label: "Balance",
         title: "Balance",
-        statLabel: "Dollars",
+        statLabel: "Raw Gold",
         summary: "Richest players on the server.",
         limit: 10,
         source: "balance-active-all",
@@ -214,12 +215,9 @@ window.ENTHUSIA = {
       { name: "Borlyn", username: "Borlyn", role: "Admin" },
       { name: "Toxik", username: "ToxikFlame11", role: "Admin" },
       { name: "Badger", username: "BadgersMC", role: "Developer" },
-      { name: "Demimeow", username: "Demimeow", role: "Developer" },
-      { name: "Orbitz", username: "OrbitzX", role: "Developer" },
       { name: "BoggersTheFish", username: "BoggersTheFish", role: "Developer" },
       { name: "Bob", username: "SirBobertt", role: "Mod" },
       { name: "Rafffff", username: "Rafffff3282", role: "Mod" },
-      { name: "RealReloadCoded", username: "RealReloadCoded", role: "Helper" },
       {
         name: "aquariom",
         username: "aquariom",
@@ -227,7 +225,9 @@ window.ENTHUSIA = {
         role: "Helper"
       },
       { name: "SonOfBlood", username: "SonOfBlood", role: "Helper" },
-      { name: "Kostpits13_", username: "Kostpits13_", role: "Helper" }
+      { name: "Kostpits13_", username: "Kostpits13_", role: "Helper" },
+      { name: "GodOfSharks", username: "GodOfSharks", role: "Helper" },
+      { name: "salemanderrock21", username: "salemanderrock21", role: "Helper" }
     ],
     faq: [
       {
@@ -235,7 +235,7 @@ window.ENTHUSIA = {
         answer: [
           {
             type: "text",
-            value: "The main server version is 1.21.11, and any version 1.17 or above can join. The server updates toward the newest Minecraft version over time."
+            value: "Enthusia supports Minecraft Java 26.4. Players on Java 1.17 and newer can join."
           }
         ]
       },
@@ -299,32 +299,3 @@ window.ENTHUSIA = {
     ]
   }
 };
-
-(function applyStaffRosterPresentationSupport() {
-  const style = document.createElement("style");
-  style.id = "staff-role-support";
-  style.textContent = ".staff-role.role-helper{background:linear-gradient(90deg,#cea130,#ffd76a)}";
-  document.head.append(style);
-
-  const apply = () => {
-    document.querySelectorAll(".staff-role").forEach((badge) => {
-      if (badge.textContent.trim().toLowerCase() !== "helper") return;
-      badge.classList.remove("role-default");
-      badge.classList.add("role-helper");
-    });
-
-    const roster = Array.isArray(window.ENTHUSIA?.home?.staff) ? window.ENTHUSIA.home.staff : [];
-    document.querySelectorAll(".staff-card").forEach((card) => {
-      const profile = card.querySelector(".staff-visual[href]");
-      const avatar = card.querySelector("img.staff-avatar");
-      if (!profile || !avatar) return;
-
-      const href = profile.getAttribute("href") || "";
-      const member = roster.find((entry) => href.endsWith(`/@${encodeURIComponent(entry.username || "")}`));
-      if (!member?.avatarUsername) return;
-      avatar.src = `https://minotar.net/helm/${encodeURIComponent(member.avatarUsername)}/96`;
-    });
-  };
-
-  document.addEventListener("DOMContentLoaded", () => window.setTimeout(apply, 0));
-})();

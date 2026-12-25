@@ -2,13 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
+const readView = () => readFile(new URL("../public/assets/competitions-view.js", import.meta.url), "utf8");
+
 function assertIncludes(source, markers) {
   for (const marker of markers) assert.ok(source.includes(marker), `Missing expected marker: ${marker}`);
 }
 
 test("completed competition overview includes winner dates prizes members and entry viewer", async () => {
   const source = await readFile(new URL("../public/assets/competitions.js", import.meta.url), "utf8");
-  assertIncludes(source, ["competition-completed-summary", "Started", "Ended", "participantLabel", "showEntryDialog", "Previous entry", "Next entry", "openImageLightbox", "competition-entry-gallery"]);
+  assertIncludes(source, ["competition-completed-summary", "Started", "Ended", "openEntry"]);
+  assertIncludes(await readView(), ["export function openEntry", "Previous entry", "Next entry", "Enlarge photo", "ROLES[p.role]", "Previous photo", "Next photo"]);
   assert.doesNotMatch(source, /competition-winner-prizes/);
   assert.doesNotMatch(source, /dates\.innerHTML\s*=/);
 });
@@ -17,7 +20,7 @@ test("voting and judging tabs are conditional", async () => {
   const source = await readFile(new URL("../public/assets/competitions.js", import.meta.url), "utf8");
   assert.match(source, /voting\?\.enabled && competition\.lifecycleState === "VOTING"/);
   assert.match(source, /judging\?\.enabled\) tabDefinitions\.push\(\["judges", "Judges"\]\)/);
-  assert.match(source, /playerSkinUrl\(participant\.playerName,64\)/);
+  assert.match(await readView(), /head\(p\.playerName\)/);
 });
 
 test("competition tabs follow lifecycle visibility", async () => {
@@ -39,7 +42,8 @@ test("result scores follow enabled voting and judging modes", async () => {
 test("rules guide winner members and entry viewer use structured layouts", async () => {
   const source = await readFile(new URL("../public/assets/competitions.js", import.meta.url), "utf8");
   const styles = await readFile(new URL("../public/assets/competitions.css", import.meta.url), "utf8");
-  assertIncludes(source, ["Submit original work", "Enter accurate information", "Follow the deadline", "competition-guide-topic-number", "competition-entry-gallery", "event.target === dialog"]);
+  assertIncludes(source, ["Submit original work", "Enter accurate information", "Follow the deadline", "competition-guide-topic-number", "event.target === dialog"]);
+  assert.match(await readView(), /event\.target === dialog/);
   assertIncludes(styles, ["competition-document-panel", "competition-winner-member", "competition-entry-gallery"]);
   assert.match(styles, /margin-inline:\s*auto/);
 });
@@ -47,7 +51,7 @@ test("rules guide winner members and entry viewer use structured layouts", async
 test("detail view includes responsive skins, gallery lightbox, two-column rules, and rewards", async () => {
   const source = await readFile(new URL("../public/assets/competitions.js", import.meta.url), "utf8");
   const styles = await readFile(new URL("../public/assets/competitions.css", import.meta.url), "utf8");
-  assertIncludes(source, ['playerSkinUrl(playerName,180,"body")', "renderRewardsTab", "competition-image-lightbox", "Awarded to", "rewardIcon", "raw_gold", "showRewardDetailDialog", "competition-result-head", "competition-result-skin", "competition-entry-member"]);
+  assertIncludes(source, ['playerSkinUrl(playerName,180,"body")', "renderRewardsTab", "Awarded to", "rewardIcon", "raw_gold", "showRewardDetailDialog", "competition-result-head", "competition-result-skin"]);
   assert.match(styles, /competition-rules-list\{grid-template-columns:repeat\(2/);
   assert.match(styles, /competition-entry-gallery\{display:grid;grid-template-columns:repeat\(3/);
   assert.match(styles, /competition-winner-members\[data-count="1"\]/);
@@ -72,11 +76,10 @@ test("about documentation explains PieCloak from its public contract", async () 
 
 test("completed entry cards show equal player lists and podium styling", async () => {
   const source = await readFile(new URL("../public/assets/competitions.js", import.meta.url), "utf8");
-  const styles = await readFile(new URL("../public/assets/competitions.css", import.meta.url), "utf8");
+  const styles = await readFile(new URL("../public/assets/competitions-view.css", import.meta.url), "utf8");
   assert.match(source, /participantNames/);
-  assert.match(source, /submission-podium-mark/);
-  assert.match(source, /is-place-\$\{placement\}/);
-  assertIncludes(styles, ["is-place-1", "is-place-2", "is-place-3"]);
+  assertIncludes(await readView(), ["cv-ribbon", "' p' + place", "faces(builders(entry))"]);
+  assertIncludes(styles, [".cv-card.p1", ".cv-card.p2", ".cv-card.p3"]);
 });
 
 test("competition navigation separates back and guide actions", async () => {

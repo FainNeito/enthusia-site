@@ -740,6 +740,13 @@ async function renderVote(state) {
         message.className = "participant-wizard-message";
       }
     });
+    if (submission.coverImageUrl) {
+      const cover = el("img");
+      cover.src = submission.coverImageUrl;
+      cover.alt = "";
+      cover.loading = "lazy";
+      label.append(cover);
+    }
     label.append(check, copy);
     grid.append(label);
   }

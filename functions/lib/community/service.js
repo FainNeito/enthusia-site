@@ -9,10 +9,11 @@ import { getCompetitionIdentitySession } from '../competitions/identity.js';
 import { requireSameOrigin } from '../security.js';
 import { json } from '../responses.js';
 import { vanillaAchievementCatalogue } from '../vanilla-achievement-catalogue.js';
+import savedRoster from '../player-roster-capture.js';
 import customAchievementCapture from '../custom-achievement-capture.js';
 import { addPublishedGuildRosters, publicGuildDetails } from '../public-guild-details.js';
 import { readGuildDirectory } from '../../api/leaderboards/[[path]].js';
-import { readLiveGuildDirectory, readPublicLeaderboardPlayers, resolvePublicGuildMembers } from '../live-guild-directory.js';
+import { readLiveGuildDirectory, readPublicLeaderboardPlayers, resolvePublicGuildMembers, withLiveRosters } from '../live-guild-directory.js';
 import { publicMarketBanners, restoreBackupGuildBanners } from '../guild-banner-source.js';
 import { readPrestige } from '../live-prestige.js';
 import { projectGuildDirectory } from '../guild-directory-source.js';
@@ -260,8 +261,8 @@ async function guildFallback(context, db) {
         entry.memberUuids.some(id=>typeof id==='string' && !knownIds.has(id.toLowerCase())));
       if (needsMoreNames) players=players.concat(await readPublicLeaderboardPlayers());
       try {
-        const decorated=await publicMarketBanners(resolvePublicGuildMembers(full,players));
-        return json({...projectGuildDirectory(decorated),updatedAt:full.generatedAt,limited:false,
+        const decorated=await publicMarketBanners(resolvePublicGuildMembers(full,players,savedRoster.players));
+        return json({...withLiveRosters(projectGuildDirectory(decorated),decorated.entries),updatedAt:full.generatedAt,limited:false,
           stale:Date.now()-Date.parse(full.generatedAt)>900000});
       } catch { /* A malformed optional directory must not suppress the existing leaderboard. */ }
     }

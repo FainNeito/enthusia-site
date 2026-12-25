@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readLiveGuildDirectory,readPublicLeaderboardPlayers,resolvePublicGuildMembers} from '../functions/lib/live-guild-directory.js';
+import {readLiveGuildDirectory,readPublicLeaderboardPlayers,resolvePublicGuildMembers,withLiveRosters} from '../functions/lib/live-guild-directory.js';
 
 const env={GUILDS_DIRECTORY_API_URL:'https://guilds.example/api/community/guild-directory',GUILDS_API_BEARER:'test-secret'};
 const revision='a'.repeat(64);
@@ -55,4 +55,30 @@ test('uses only recent public leaderboard identities and sends no private creden
   assert.deepEqual(await readPublicLeaderboardPlayers(fetcher),[{id,name:'Player'}]);
   assert.equal(seen.options.headers.Authorization,undefined);assert.equal(seen.options.redirect,'manual');
   assert.deepEqual(await readPublicLeaderboardPlayers(async()=>Response.json({generatedAt:'2020-01-01T00:00:00Z',players:[{uuid:id,username:'Player'}]})),[]);
+});
+
+const [boss,zed,amy,stranger]=[1,2,3,4].map(n=>'00000000-0000-4000-8000-00000000000'+n);
+const names=[{id:boss,name:'Boss'},{id:zed,name:'zed'},{id:amy,name:'Amy'}];
+const rank=(name,priority,memberUuids)=>({name,priority,memberUuids});
+const roster=(memberUuids,memberRanks,players=names,saved=[])=>resolvePublicGuildMembers({entries:[{id:'guild',memberCount:memberUuids.length,memberUuids,memberRanks}]},players,saved).entries[0];
+
+test('live ranks list current holders in order and only count members without a public name',()=>{
+  const {liveRoster}=roster([boss,zed,amy,stranger],[rank('Member',2,[zed,amy.toUpperCase(),stranger]),rank('Elder',1,[]),rank('Owner',0,[boss])]);
+  assert.deepEqual(liveRoster.rankGroups,[{name:'Owner',priority:0,members:['Boss']},{name:'Elder',priority:1,members:[]},{name:'Member',priority:2,members:['Amy','zed']}]);
+  assert.deepEqual(liveRoster.membersList,['Boss','Amy','zed']);assert.equal(liveRoster.membersUnnamed,1);
+  assert.equal(JSON.stringify(liveRoster).includes(stranger),false);
+  assert.deepEqual(roster([boss,zed],[rank('Owner',0,[boss])]).liveRoster.rankGroups.at(-1),{name:'Rank unavailable',priority:null,members:['zed']});
+});
+test('missing or malformed live ranks are ignored as a whole',()=>{
+  for(const ranks of [undefined,null,[],[rank('Owner',0,[stranger])],[rank('Owner',0,[boss,boss])],[rank('',0,[boss])],[rank('Owner',-1,[boss])],[rank('Owner',0,null)],[null]])
+    assert.equal(roster([boss],ranks).liveRoster,null);
+  assert.equal(roster([boss,boss],[rank('Owner',0,[boss])]).liveRoster,null);
+});
+test('the saved roster names players the fresh sources do not list, and a fresh name wins',()=>{
+  assert.deepEqual(roster([boss,stranger],undefined,[{id:boss,name:'Renamed'}],[[boss,'Boss'],[stranger,'Newcomer']]).membersList,['Renamed','Newcomer']);
+});
+test('a feed cannot supply names or groups of its own',()=>{
+  const entry={id:'guild',name:'Guild',memberCount:1,memberUuids:[stranger],liveRoster:{rankGroups:[{name:'x',members:['Private']}]}};
+  const {entries}=resolvePublicGuildMembers({entries:[entry]},names);
+  assert.deepEqual(withLiveRosters({items:[{id:'guild'}]},entries).items,[{id:'guild'}]);
 });

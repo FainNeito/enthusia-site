@@ -6,7 +6,8 @@ import { prestige, statue } from './prestige/statues.js';
 import { act, badge, body, day, fullLevel, head, number, slot, stat, tier } from './page-kit.js';
 const $ = name => document.querySelector('[data-g-' + name + ']');
 const PAGE = 12;
-let rosterNote = '', items = [], limit = PAGE, open = null, moments = null, stamp = null;
+let rosterNote = '', items = [], limit = PAGE, open = null, moments = null, stamp = '';
+const stampOf = list => JSON.stringify(list.map(guild => [guild.id, guild.name, guild.level, guild.prestige, guild.members, guild.rankGroups]));
 
 const leader = guild => guild.rankGroups?.find(group => group.members.length)?.members[0] ?? null;
 /* Its banner, or its leader's face while the banner is not known. */
@@ -84,13 +85,15 @@ function roster(guild) {
   const box = rosterPanel();
   const groups = (guild.rankGroups ?? []).filter(group => group.members.length);
   if (!groups.length && guild.membersList?.length) groups.push({ name: 'Members', members: guild.membersList });
-  if (!groups.length) box.append(el('p', { text: guild.members === 0 ? 'No members right now.' : 'Member names are not available.' }));
+  if (!groups.length && !guild.membersUnnamed) box.append(el('p', { text: guild.members === 0 ? 'No members right now.' : 'Member names are not available.' }));
   let left = 16; const late = [];
   for (const group of groups) {
     const rows = group.members.map(name => el('li', {}, [head(name), el('span', { text: name })])), title = el('h4', { text: group.name });
     box.append(title, el('ul', { class: 'gd-heads' }, rows));
     rows.forEach((row, i) => { if (left-- <= 0) { row.hidden = true; late.push(row); if (!i) { title.hidden = true; late.push(title); } } });
   }
+  if (guild.membersUnnamed) box.append(el('p', { text: number(guild.membersUnnamed) + (groups.length ? ' more' : '') + (guild.membersUnnamed === 1 ? ' member without a listed name.' : ' members without a listed name.') }));
+  if (guild.rosterCapturedAt) box.append(el('p', { text: 'This list is from ' + day(guild.rosterCapturedAt) + '.' }));
   if (late.length) { const more = act('chip', 'Show everyone', () => { late.forEach(node => { node.hidden = false; }); more.remove(); }); box.append(more); }
   return box;
 }
@@ -136,13 +139,18 @@ function follow() {
   $('status').hidden = !key || Boolean(guild); if (key && !guild) $('status').textContent = 'That guild is not in the current list.';
   show(guild ?? null, false);
 }
+/* A banner found through the Market stays when a newer list arrives without it. */
+function keepBanners(next) {
+  const seen = new Map(items.map(guild => [guild.id, guild.banner]));
+  return next.map(guild => ({ ...guild, banner: guild.banner ?? seen.get(guild.id) ?? null }));
+}
 function refresh(next) { items = next; draw(); const guild = items.find(item => item.id === open); if (guild && !$('profile').contains(document.activeElement)) profile(guild); }
 async function start() {
   try {
     const data = await api('guilds');
     if (!Array.isArray(data.items)) throw new Error('Guild data is unavailable. Try again later.');
-    items = data.items; stamp = data.guildRosterSyncAt ?? null;
-    if (data.guildRosterStale) rosterNote = ' \u2022 Members last updated ' + day(stamp);
+    items = data.items; stamp = stampOf(items);
+    if (data.guildRosterStale) rosterNote = ' \u2022 Ranks last updated ' + day(data.guildRosterSyncAt);
   } catch (error) { $('list').hidden = true; $('status').hidden = false; $('status').textContent = error.message; return; }
   const available = option => option.value === 'name' || items.some(item => item[option.value]);
   for (const option of [...$('sort').options]) if (!available(option)) option.remove();
@@ -151,9 +159,9 @@ async function start() {
   $('more').addEventListener('click', () => { limit += 24; draw(); });
   draw(); follow();
   window.addEventListener('hashchange', follow); window.addEventListener('popstate', follow);
-  if (stamp) window.setInterval(async () => {
+  window.setInterval(async () => {
     if (document.hidden) return;
-    try { const data = await api('guilds'); if (Array.isArray(data.items) && data.guildRosterSyncAt !== stamp) { stamp = data.guildRosterSyncAt; refresh(data.items); } } catch { /* keep the last list */ }
+    try { const data = await api('guilds'); if (Array.isArray(data.items) && stampOf(data.items) !== stamp) { stamp = stampOf(data.items); refresh(keepBanners(data.items)); } } catch { /* keep the last list */ }
   }, 60000);
   if (items.some(item => !item.banner)) fetch('https://market-api.enthusia.info/v1/market', { headers: { Accept: 'application/json' }, credentials: 'omit', signal: AbortSignal.timeout(5000) })
   .then(response => response.ok ? response.json() : null).then(snapshot => { if (snapshot) refresh(mergeMarketGuildBanners(items, snapshot)); }).catch(() => {});

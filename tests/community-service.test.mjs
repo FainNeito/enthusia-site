@@ -474,6 +474,16 @@ test('an older roster sync adds ranks to a newer full directory without hiding g
     assert.equal(find(known).members,2);assert.equal(find(known).rosterCapturedAt,undefined);
     assert.equal(find(unnamed).members,3);assert.deepEqual(find(unnamed).membersList,['Solo']);
     assert.equal(find(unnamed).rosterCapturedAt,rosters.generatedAt);assert.equal(data.guildRosterStale,true);
+    // Ranks in the directory itself replace the old sync, even for a guild it still knows.
+    entries[0].memberRanks=[{name:'Founder',priority:0,memberUuids:[ids[1]]},{name:'Crew',priority:1,memberUuids:[ids[0]]}];
+    entries[1].memberRanks=[{name:'Owner',priority:0,memberUuids:[ids[0]]}];
+    entries[2].memberRanks=[{name:'Owner',priority:0,memberUuids:[known]},{name:'Member',priority:1,memberUuids:[added,unnamed]}];
+    const next=await (await request(db,'guilds','GET',undefined,{env:{GUILDS_DIRECTORY_API_URL:'https://guilds.example/api/community/guild-directory',GUILDS_API_BEARER:'test-secret'}})).json();
+    const live=id=>next.items.find(guild=>guild.id===id);
+    assert.deepEqual(live(known).rankGroups,[rank('Founder',0,['Newcomer']),rank('Crew',1,['Boss'])]);
+    assert.deepEqual(live(added).membersList,['Boss']);
+    assert.deepEqual(live(unnamed).membersList,[]);assert.equal(live(unnamed).membersUnnamed,3);assert.equal(live(unnamed).rosterCapturedAt,undefined);
+    assert.equal(next.guildRosterStale,false);assert.equal(JSON.stringify(next).includes(ids[0]),false);
   } finally {globalThis.fetch=savedFetch;sql.close();}
 });
 test('draft isolation, publishing, revision conflict and audit are persisted',async()=>{

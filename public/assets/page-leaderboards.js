@@ -60,7 +60,7 @@
     const guildRow = () => ({
       name: name,
       profileKey: name,
-      detail: members !== null ? formatNumber(members) + " members" : "",
+      detail: members !== null ? formatNumber(members) + (members === 1 ? " member" : " members") : "",
       value: guildValue(level, experience, score),
       banner: entry.banner && typeof entry.banner === "object" ? entry.banner : null,
       isGuild: true,
@@ -99,6 +99,26 @@
     .filter(function (entry) { return entry && typeof entry === "object"; })
     .map(function (entry, index) { return board.mode === "guild" ? normalizeGuild(entry, index) : normalizePlayer(entry, index, board); })
     .filter(function (entry) { return entry.name && entry.value; });
+  }
+
+  // The guild feed ranks by the level inside a prestige, so a guild that started again can drop off it,
+  // and it leaves out some banners. The Hall and the guild list fill those in; without them the feed stands.
+  function guildSource(path) {
+    return fetch("/api/community/" + path, { headers: { Accept: "application/json" } })
+    .then(function (response) { return response.ok ? response.json() : {}; })
+    .catch(function () { return {}; });
+  }
+  function guildLevel(entry) { return Number(entry.value.replace(/[^0-9]/g, "")) || 0; }
+  function completeEntries(entries, board) {
+    if (board.mode !== "guild") return Promise.resolve(entries);
+    return Promise.all([guildSource("prestige"), guildSource("guilds")]).then(function (found) {
+      var hall = normalizeEntries({ guilds: found[0].guilds || [] }, board);
+      var held = new Set(hall.map(function (entry) { return entry.name; }));
+      var banners = new Map((found[1].items || []).map(function (guild) { return [guild.name, guild.banner]; }));
+      var all = hall.concat(entries.filter(function (entry) { return !held.has(entry.name); }));
+      all.forEach(function (entry) { entry.banner = entry.banner || banners.get(entry.name) || null; });
+      return all.sort(function (a, b) { return guildLevel(b) - guildLevel(a); });
+    });
   }
 
   function boardEndpoint(board) {
@@ -205,8 +225,9 @@
       if (!response.ok) throw new Error("leaderboard unavailable");
       return response.json();
     })
-    .then(function (payload) {
-      var entries = normalizeEntries(payload, board).slice(0, limit);
+    .then(function (payload) { return completeEntries(normalizeEntries(payload, board), board); })
+    .then(function (everyone) {
+      var entries = everyone.slice(0, limit);
       if (!entries.length) {
         setBoardState(container, "empty", "No one is on this leaderboard yet.", retry);
         return;
@@ -231,7 +252,7 @@
     });
   }
 
-  window.EnthusiaBoards = { entries: normalizeEntries, endpoint: boardEndpoint };
+  window.EnthusiaBoards = { entries: normalizeEntries, complete: completeEntries, endpoint: boardEndpoint };
   var ASSETS = document.querySelector('script[src*="page-leaderboards"]').src;
   function initBoards() {
     selectAll("[data-board]").forEach(loadBoard);

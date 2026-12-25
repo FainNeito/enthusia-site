@@ -58,8 +58,7 @@ async function load(board) {
   try {
     const kit = window.EnthusiaBoards, response = await fetch(kit.endpoint(board), { headers: { Accept: 'application/json' } });
     if (!response.ok) throw new Error('unavailable');
-    board.entries = kit.entries(await response.json(), board);
-    if (board.mode === 'guild') board.entries.sort((a, b) => amount(b.value) - amount(a.value));      // prestige lifts a guild past level 100
+    board.entries = await kit.complete(kit.entries(await response.json(), board), board);
   } catch { board.failed = true; board.entries = null; }
   if (board === open) draw(); if ($('search').value) find();
 }

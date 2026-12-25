@@ -390,8 +390,16 @@ async function achievementResponse(db, env) {
     customSource: snapshot ? (snapshot === upstream ? 'live' : 'signed_snapshot') : 'registered_capture',
     customUpdatedAt: custom.generatedAt ?? custom.updatedAt, items: [...definitions, ...vanilla.items] });
 }
+// A saved copy that has gone stale must not hide a newer answer from the server.
+async function freshestQuests(stored,env) {
+  const saved=await stored.clone().json();
+  if (!saved.stale) return stored;
+  const live=await readCommunityUpstream('guildquests',env);
+  return live && Date.parse(live.generatedAt)>Date.parse(saved.generatedAt) ? json(live) : stored;
+}
 async function snapshotRoute(db, kind, env) {
   const row = await mirrorRow(env.EVENTS_DATA,kind) ?? await db.prepare('SELECT payload,updated_at FROM community_snapshots WHERE kind=?').bind(kind).first();
+  if (row && kind==='guildquests') return freshestQuests(await storedSnapshot(row,kind,env),env);
   if (row) return storedSnapshot(row,kind,env);
   if (kind==='players') return playerDirectoryResponse(env);
   const upstream=await readCommunityUpstream(kind,env);

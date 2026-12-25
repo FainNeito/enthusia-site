@@ -6,7 +6,7 @@ import { prestige, statue } from './prestige/statues.js';
 import { act, badge, body, day, fullLevel, head, number, slot, stat, tier } from './page-kit.js';
 const $ = name => document.querySelector('[data-g-' + name + ']');
 const PAGE = 12;
-let items = [], limit = PAGE, open = null, moments = null, stamp = null;
+let rosterNote = '', items = [], limit = PAGE, open = null, moments = null, stamp = null;
 
 const leader = guild => guild.rankGroups?.find(group => group.members.length)?.members[0] ?? null;
 /* Its banner, or its leader's face while the banner is not known. */
@@ -50,7 +50,7 @@ function draw() {
     return tile;
   }));
   $('empty').hidden = found.length > 0;
-  $('count').textContent = words ? found.length + (found.length === 1 ? ' guild found' : ' guilds found') : items.length + ' guilds';
+  $('count').textContent = words ? found.length + (found.length === 1 ? ' guild found' : ' guilds found') : items.length + ' guilds' + rosterNote;
   $('more').hidden = shown.length >= rest.length;
 }
 
@@ -142,6 +142,7 @@ async function start() {
     const data = await api('guilds');
     if (!Array.isArray(data.items)) throw new Error('Guild data is unavailable. Try again later.');
     items = data.items; stamp = data.guildRosterSyncAt ?? null;
+    if (data.guildRosterStale) rosterNote = ' \u2022 Members last updated ' + day(stamp);
   } catch (error) { $('list').hidden = true; $('status').hidden = false; $('status').textContent = error.message; return; }
   const available = option => option.value === 'name' || items.some(item => item[option.value]);
   for (const option of [...$('sort').options]) if (!available(option)) option.remove();

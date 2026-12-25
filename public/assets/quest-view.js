@@ -1,26 +1,27 @@
 /* Weekly guild quests: one quest on the stage with its standings, the rest as tiles. */
 import { api, el } from './community-dom.js';
 import { projectGuildQuests, progressPercent, questTiers } from './guild-quests-model.js';
-import { act, icon, slot } from './page-kit.js';
+import { act, head, icon, slot } from './page-kit.js';
 const one = name => document.querySelector('[data-q-' + name + ']'), num = value => BigInt(value).toLocaleString('en-US'), title = v => v[0] + v.slice(1).toLowerCase();
 const date = v => new Date(v).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 const RULE = { NATURAL_ONLY: 'Only naturally generated blocks count', PLAYER_PLACED: 'Only player-placed blocks count' }, STALE = 900000, KEY = 'enthusia-guild';
 let data, week, chosen, timer, all = false;
+const old = () => Date.now() - Date.parse(data.generatedAt) > 86400000;
 const store = { get: () => { try { return localStorage.getItem(KEY); } catch { return null; } }, set: v => { try { v ? localStorage.setItem(KEY, v) : localStorage.removeItem(KEY); } catch { /* private window */ } } };
 const say = text => { one('status').textContent = text; one('status').hidden = !text; };
 const guildOf = id => week.guilds.find(g => g.id === id), mine = () => one('guild').value;
-const banner = guild => { const R = window.EnthusiaGuildBannerRenderer; return el('span', { class: 'bn' }, [guild.banner ? R.create(guild.banner, guild.name + ' banner') : R.createPlaceholder(guild.name)]); };
+const banner = guild => { const R = window.EnthusiaGuildBannerRenderer; if (!guild.banner && guild.leader) { const face = head(guild.leader); face.classList.add('gd-face'); return el('span', { class: 'bn gd-nobanner' }, [face]); } return el('span', { class: 'bn' }, [guild.banner ? R.create(guild.banner, guild.name + ' banner') : R.createPlaceholder(guild.name)]); };
 const bar = (row, quest) => { const pc = progressPercent(row?.count ?? '0', quest.targetCount), node = el('span', { class: 'qv-bar' + (pc >= 100 ? ' full' : ''), 'aria-hidden': 'true' }, [el('i')]); node.firstChild.style.width = pc + '%'; return node; };
 const state = (row, quest) => row.rewardDelivered ? 'Reward delivered' : row.claimed ? 'Reward on its way' : BigInt(row.count) >= BigInt(quest.targetCount) ? 'Goal reached' : progressPercent(row.count, quest.targetCount) + '% there';
 const profile = guild => el('a', { href: 'guilds.html#' + encodeURIComponent(guild.name), text: guild.name });
 const met = (quest, id) => { const row = quest.standings.find(s => s.guildId === id); return !!row && BigInt(row.count) >= BigInt(quest.targetCount); };
-const left = () => { const now = Date.now(), end = Date.parse(week.endsAt), start = Date.parse(week.startsAt), m = Math.floor((end - now) / 60000); return now < start ? 'Starts ' + date(week.startsAt) : now >= end ? (week.id === data.currentWeekId ? 'Week over, next one soon' : 'Past week') : 'Resets in ' + Math.floor(m / 1440) + 'd ' + Math.floor(m % 1440 / 60) + 'h ' + m % 60 + 'm'; };
+const left = () => { const now = Date.now(), end = Date.parse(week.endsAt), start = Date.parse(week.startsAt), m = Math.floor((end - now) / 60000); return now < start ? 'Starts ' + date(week.startsAt) : now >= end ? (week.id !== data.currentWeekId ? 'Past week' : old() ? 'These quests are over' : 'Week over, next one soon') : 'Resets in ' + Math.floor(m / 1440) + 'd ' + Math.floor(m % 1440 / 60) + 'h ' + m % 60 + 'm'; };
 
 function summary() {
   const id = mine(), host = one('sum'), bonus = num(week.fullSetBonusExperience) + ' guild XP';
-  if (!id) { host.replaceChildren(slot('item/clock_00'), el('div', {}, [el('h2', { text: left() }), el('p', { text: 'Finish all ' + week.quests.length + ' quests for a bonus ' + bonus + '. Pick your guild to see how it is doing.' })])); return; }
+  if (!id) { host.replaceChildren(slot('item/clock_00'), el('div', {}, [el('h2', { text: left() }), el('p', { text: Date.now() >= Date.parse(week.endsAt) ? 'Pick your guild to see how it did.' : 'Finish all ' + week.quests.length + ' quests for a bonus ' + bonus + '. Pick your guild to see how it is doing.' })])); return; }
   const guild = guildOf(id), done = week.quests.filter(q => met(q, id)).length;
-  host.replaceChildren(banner(guild), el('div', {}, [el('h2', { text: done + ' of ' + week.quests.length + ' done' }), el('span', { class: 'qv-pips', 'aria-hidden': 'true' }, week.quests.map(q => el('i', { class: met(q, id) ? 'on' : '' }))), el('p', { text: (done === week.quests.length ? 'Full set finished: ' + bonus + ' bonus. ' : 'Finish them all for a bonus ' + bonus + '. ') + left() + '.' })]));
+  host.replaceChildren(banner(guild), el('div', {}, [el('h2', { text: done + ' of ' + week.quests.length + ' done' }), el('span', { class: 'qv-pips', 'aria-hidden': 'true' }, week.quests.map(q => el('i', { class: met(q, id) ? 'on' : '' }))), el('p', { text: (done === week.quests.length ? 'Full set finished: ' + bonus + ' bonus. ' : Date.now() >= Date.parse(week.endsAt) ? '' : 'Finish them all for a bonus ' + bonus + '. ') + left() + '.' })]));
 }
 function place(row, quest) {
   const guild = guildOf(row.guildId), pay = quest.payouts.find(p => p.rank === row.rank);
@@ -65,18 +66,25 @@ function open() {
   if (week.guilds.some(g => g.id === saved)) one('guild').value = saved;
   draw();
 }
+/* The quest feed has no banners, so they come from the guild list: its banner, or its leader's face. */
+async function faces() {
+  let guilds; try { guilds = (await api('guilds')).items; } catch { return; }
+  const known = new Map(guilds.map(guild => [guild.id, guild]));
+  for (const guild of data?.items.flatMap(item => item.guilds) ?? []) { const from = known.get(guild.id); guild.banner ??= from?.banner ?? null; guild.leader = from?.rankGroups?.find(group => group.members.length)?.members[0]; }
+  if (week && !one('stage').contains(document.activeElement)) { summary(); stage(); }
+}
 async function load() {
   const again = one('again'), stop = new AbortController(), late = setTimeout(() => stop.abort(), 10000); again.disabled = true; clearInterval(timer); say('Loading this week’s quests…');
-  const showStatus = (raw) => (say([raw.sample ? 'Sample quests and scores, to show how the page works.' : '', raw.stale || Date.now() - Date.parse(data.generatedAt) > STALE ? 'These scores are over 15 minutes old, so they may have changed.' : '', data.currentWeekId === null && data.items.length ? 'No quests are running right now.' : '', data.limited ? 'Only part of the guild list is shown.' : ''].filter(Boolean).join(' ')));
+  const showStatus = (raw) => (say([raw.sample ? 'Sample quests and scores, to show how the page works.' : '', raw.stale || Date.now() - Date.parse(data.generatedAt) > STALE ? (old() ? 'These quests and scores are from ' + date(data.generatedAt) + '. Use /g quests in-game to see this week’s.' : 'These scores are over 15 minutes old, so they may have changed.') : '', data.currentWeekId === null && data.items.length ? 'No quests are running right now.' : '', data.limited ? 'Only part of the guild list is shown.' : ''].filter(Boolean).join(' ')));
   try {
     const raw = await api('guildquests', { signal: stop.signal }); data = projectGuildQuests(raw);
     one('updated').textContent = 'Updated ' + new Date(data.generatedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     showStatus(raw);
     one('view').hidden = !data.items.length;
     if (!data.items.length) { say('No quest weeks have been published yet.'); return; }
-    one('week').replaceChildren(...[...data.items].sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt)).map(w => el('option', { value: w.id, text: (w.id === data.currentWeekId ? 'This week' : date(w.startsAt) + ' to ' + date(w.endsAt)) })));
+    one('week').replaceChildren(...[...data.items].sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt)).map(w => el('option', { value: w.id, text: (w.id === data.currentWeekId && Date.now() < Date.parse(w.endsAt) ? 'This week' : date(w.startsAt) + ' to ' + date(w.endsAt)) })));
     if (data.currentWeekId) one('week').value = data.currentWeekId;
-    open(); timer = setInterval(summary, 30000);
+    open(); timer = setInterval(summary, 30000); faces();
   } catch { data = week = null; one('view').hidden = true; one('updated').textContent = ''; say('Quests can’t be loaded right now. Use /g quests in-game to see this week’s.'); }
   finally { clearTimeout(late); again.disabled = false; }
 }

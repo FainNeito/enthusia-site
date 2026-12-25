@@ -281,7 +281,7 @@ function moderationChecks(checks) {
     const row = el("div", "staff-moderation-check");
     const manual = check.provider === "staff";
     row.append(
-      el("strong", "", `${pretty(check.targetType)} · ${manual ? "Checked by staff" : pretty(check.outcome)}`),
+      el("strong", "", `${pretty(check.targetType)} · ${manual ? "Staff review" : pretty(check.outcome)}`),
       el("span", "admin-muted", `${manual ? "Not screened automatically" : `${check.provider} / ${check.model}`} · ${formatDate(check.checkedAt)}`)
     );
     wrap.append(row);

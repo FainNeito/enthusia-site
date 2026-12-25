@@ -133,7 +133,8 @@ async function prepareUpload(context, id, purpose) {
       competitionId: id,
       mediaId,
       purpose: purpose.storage,
-      env: context.env
+      env: context.env,
+      staffUpload: true
     });
   } catch {
     return { response: json({ error: "image_processing_failed" }, 400) };

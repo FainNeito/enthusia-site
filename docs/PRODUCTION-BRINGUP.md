@@ -38,9 +38,13 @@ guild. Public bot installation is disabled, and privileged gateway intents
 remain disabled. Login uses the Enthusia application; the privileged staff
 application retains its separate credentials and responsibilities.
 
-Automated moderation remains disabled by owner choice. Upload publication must
-continue to fail closed while moderation is unavailable; do not bypass that
-check to activate uploads or competition image submissions.
+Automated moderation is not configured. `COMPETITIONS_STAFF_REVIEW=true` lets
+players submit competition text and images for staff review without it. That
+content is stored as `REVIEW`, stays private and becomes public only after a
+staff member approves the revision they opened. Set it to `false` to block
+submissions again; already queued manual checks still require exact-revision
+readback and staff approval. When `OPENAI_API_KEY` is configured the setting has no
+effect, and failed or unavailable checks block the entry.
 
 The signed network account endpoints are active in EnthusiaStaff Velocity:
 `POST /v1/website/accounts` and `POST /v1/website/accounts/link`. They expose
@@ -82,9 +86,9 @@ does not send messages or activate lifecycle/reward processing.
    its loopback listener and protected HTTPS route. Configure its distinct
    bearer/HMAC and Access service credentials. Verify Minecraft linking and
    public player/guild context before enabling jobs or rewards.
-5. Leave automated moderation disabled per the owner's decision. If moderation
-   is enabled later, configure encrypted `OPENAI_API_KEY` first. Failed or
-   unavailable moderation must continue to block publication.
+5. Competition entries use staff review while automated moderation is off. To
+   enable automated moderation, configure encrypted `OPENAI_API_KEY`. Failed or
+   unavailable automated checks must continue to block publication.
 6. Configure the dedicated website notification bot using encrypted
    `ENTHUSIA_SITE_DISCORD_BOT_TOKEN`. Verify opt-in delivery and opt-out with a
    specifically authorized recipient before activating scheduled delivery.

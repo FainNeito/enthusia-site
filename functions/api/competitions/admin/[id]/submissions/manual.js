@@ -8,7 +8,7 @@ import { competitionPlayerLookup } from "../../../../../lib/competitions/bridge.
 import { getAdminCompetition } from "../../../../../lib/competitions/drafts.js";
 import { createManualSoloSubmission } from "../../../../../lib/competitions/manual-submissions.js";
 import { sha256Hex } from "../../../../../lib/competitions/media-policy.js";
-import { moderateText } from "../../../../../lib/competitions/moderation.js";
+import { moderateText, moderationAllowsReview } from "../../../../../lib/competitions/moderation.js";
 import { countPlayerEntrySlots } from "../../../../../lib/competitions/submissions.js";
 import { json, methodNotAllowed, unauthorized } from "../../../../../lib/responses.js";
 import { requireSameOrigin } from "../../../../../lib/security.js";
@@ -140,7 +140,7 @@ async function moderationResult(title, description, env) {
   if (checks.some((check) => check.outcome === "ERROR")) {
     return { response: json({ error: "moderation_unavailable" }, 503) };
   }
-  if (checks.some((check) => check.outcome !== "PASSED")) {
+  if (checks.some((check) => !moderationAllowsReview(check.outcome))) {
     return { response: json({ error: "manual_submission_text_blocked" }, 422) };
   }
   return { checks };

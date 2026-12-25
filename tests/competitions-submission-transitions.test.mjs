@@ -251,9 +251,9 @@ test("submission rechecks required images, moderation, and coordinates in the wr
     database.close();
   });
 
-  await t.test("image moderation", async () => {
+  for (const state of ["PENDING", "BLOCKED", "ERROR"]) await t.test(`image moderation ${state}`, async () => {
     const database = await seededDatabase();
-    insertImage(database, "REVIEW");
+    insertImage(database, state);
     assert.deepEqual(
       await submitSubmissionForReview(d1(database), reviewSubmission({ minImages: 1 })),
       { status: "CONFLICT" }

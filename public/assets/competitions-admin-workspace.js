@@ -274,14 +274,15 @@ function participantChips(participants) {
 function moderationChecks(checks) {
   const wrap = el("div", "staff-moderation-checks");
   if (!checks?.length) {
-    wrap.append(el("span", "admin-muted", "No automated moderation checks recorded."));
+    wrap.append(el("span", "admin-muted", "No safety checks recorded."));
     return wrap;
   }
   for (const check of checks) {
     const row = el("div", "staff-moderation-check");
+    const manual = check.provider === "staff";
     row.append(
-      el("strong", "", `${pretty(check.targetType)} · ${pretty(check.outcome)}`),
-      el("span", "admin-muted", `${check.provider} / ${check.model} · ${formatDate(check.checkedAt)}`)
+      el("strong", "", `${pretty(check.targetType)} · ${manual ? "Staff review" : pretty(check.outcome)}`),
+      el("span", "admin-muted", `${manual ? "Not screened automatically" : `${check.provider} / ${check.model}`} · ${formatDate(check.checkedAt)}`)
     );
     wrap.append(row);
   }
@@ -297,11 +298,17 @@ async function postSubmissionAction(detail, body) {
   });
 }
 
+function needsStaffCheck(detail) {
+  return (detail.moderationChecks ?? []).some((check) => check.provider === "staff" && check.outcome === "REVIEW");
+}
+
 function moderationActionButton(detail, action, label, danger = false) {
   const button = el("button", danger ? "admin-danger-button" : "button-secondary", label);
   button.type = "button";
   button.addEventListener("click", async () => {
     let publicReason = null;
+    if (action === "APPROVE" && needsStaffCheck(detail)
+      && !window.confirm("This entry was not screened automatically. Have you read the text and opened every image? Approving lets it become public.")) return;
     if (action !== "APPROVE") {
       publicReason = window.prompt(`${label}: enter the player-visible reason.`)?.trim() ?? "";
       if (!publicReason) return;
@@ -309,7 +316,7 @@ function moderationActionButton(detail, action, label, danger = false) {
     const privateNote = window.prompt("Optional private staff note (not shown to the player).", "")?.trim() || null;
     button.disabled = true;
     try {
-      await postSubmissionAction(detail, { action, publicReason, privateNote });
+      await postSubmissionAction(detail, { action, publicReason, privateNote, expectedRevision: detail.submission.revision });
       await loadReviewQueue();
       await loadSubmissionDetail(detail.submission.id).catch(() => {});
     } catch (error) {
@@ -430,8 +437,11 @@ async function loadSubmissionDetail(submissionId) {
       target.append(loc);
     }
 
+    if (submission.status === "PENDING_REVIEW" && needsStaffCheck(detail)) {
+      target.append(el("div", "admin-inline-alert admin-warning", "Not screened automatically. Read the title and description and open every image before you approve."));
+    }
     renderStaffImages(detail, target);
-    target.append(el("h4", "", "Automated safety checks"), moderationChecks(detail.moderationChecks));
+    target.append(el("h4", "", "Safety checks"), moderationChecks(detail.moderationChecks));
 
     if (submission.publicReason || submission.privateNote) {
       const notes = el("div", "staff-review-notes");

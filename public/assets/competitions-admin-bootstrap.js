@@ -22,35 +22,6 @@ async function waitFor(selector, timeout = 8000) {
   return null;
 }
 
-function statusCard(label, ready, readyText = "Configured", missingText = "Not configured") {
-  const card = document.createElement("article");
-  card.className = "admin-status-item";
-  card.dataset.state = ready ? "ready" : "warning";
-  const strong = document.createElement("strong");
-  strong.textContent = ready ? readyText : missingText;
-  const span = document.createElement("span");
-  span.textContent = label;
-  card.append(strong, span);
-  return card;
-}
-
-async function addIntegrationReadiness() {
-  const grid = await waitFor("#serviceStatusGrid");
-  if (!grid || grid.dataset.integrationReadiness === "true") return;
-  try {
-    const { payload } = await json(`${ROOT}/status`);
-    grid.append(
-      statusCard("Discord sign-in", Boolean(payload.identity?.discordOAuthConfigured)),
-      statusCard("Minecraft competition bridge", Boolean(payload.bridge?.configured)),
-      statusCard("Discord staff review alerts", Boolean(payload.notifications?.discordStaffConfigured)),
-      statusCard("Competition site origin", Boolean(payload.siteOrigin?.configured))
-    );
-    grid.dataset.integrationReadiness = "true";
-  } catch {
-    // The primary status UI already owns the service-level error message.
-  }
-}
-
 async function openDeepLinkedReview() {
   const params = new URLSearchParams(window.location.search);
   const competitionId = params.get("competition")?.trim().toLowerCase();
@@ -90,7 +61,6 @@ async function openDeepLinkedReview() {
 }
 
 function init() {
-  addIntegrationReadiness();
   openDeepLinkedReview();
 }
 

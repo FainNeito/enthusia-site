@@ -1,5 +1,5 @@
 import { inspectCompetitionImage, sha256Hex } from "./media-policy.js";
-import { moderateImageDataUrl } from "./moderation.js";
+import { moderateImageDataUrl, moderationAllowsReview, staffReviewEnabled, staffUploadResult } from "./moderation.js";
 
 const MEDIA_PURPOSES = new Set(["submission", "banner", "gallery", "icon", "category"]);
 
@@ -79,7 +79,7 @@ export async function deleteGalleryImage(bucket, key) {
   await bucket.delete(key);
 }
 
-export async function prepareCompetitionImage({ data, competitionId, mediaId, purpose = "submission", env, fetchImpl = fetch }) {
+export async function prepareCompetitionImage({ data, competitionId, mediaId, purpose = "submission", env, staffUpload = false, fetchImpl = fetch }) {
   const binary = asBytes(data);
   const inspection = inspectCompetitionImage(binary);
   if (!inspection.ok) {
@@ -87,9 +87,10 @@ export async function prepareCompetitionImage({ data, competitionId, mediaId, pu
   }
 
   const hash = await sha256Hex(binary);
-  const dataUrl = `data:${inspection.mimeType};base64,${bytesToBase64(binary)}`;
-  const moderation = await moderateImageDataUrl(dataUrl, env, fetchImpl);
-  if (moderation.outcome !== "PASSED") {
+  const moderation = staffUpload && staffReviewEnabled(env)
+    ? staffUploadResult()
+    : await moderateImageDataUrl(`data:${inspection.mimeType};base64,${bytesToBase64(binary)}`, env, fetchImpl);
+  if (!moderationAllowsReview(moderation.outcome)) {
     return {
       status: moderation.outcome === "BLOCKED" ? "BLOCKED" : "ERROR",
       error: moderation.error,

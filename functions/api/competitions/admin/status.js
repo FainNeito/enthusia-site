@@ -11,7 +11,7 @@ import {
   competitionDiscordConfigured
 } from "../../../lib/competitions/discord-notifications.js";
 import { discordOAuthConfigured } from "../../../lib/competitions/discord-oauth.js";
-import { moderationModel } from "../../../lib/competitions/moderation.js";
+import { moderationModel, staffReviewEnabled } from "../../../lib/competitions/moderation.js";
 import { currentCompetitionSchemaReady } from "../../../lib/competitions/schema-readiness.js";
 import { json, methodNotAllowed, unauthorized } from "../../../lib/responses.js";
 
@@ -40,13 +40,14 @@ export function buildStatusSnapshot(env, schemaReady) {
   const databaseBound = hasCompetitionDatabase(env);
   const mediaBound = hasCompetitionMedia(env);
   const moderationConfigured = typeof env?.OPENAI_API_KEY === "string" && Boolean(env.OPENAI_API_KEY.trim());
+  const staffReview = staffReviewEnabled(env);
   const oauthConfigured = discordOAuthConfigured(env);
   const bridgeReady = bridgeConfigured(env);
   const discordStaffReady = competitionDiscordConfigured(env);
   const discordContributorReady = competitionContributorDiscordConfigured(env);
   const originReady = siteOriginConfigured(env);
   return {
-    ok: [featureEnabled,schemaReady,mediaBound,moderationConfigured,
+    ok: [featureEnabled,schemaReady,mediaBound,moderationConfigured || staffReview,
       oauthConfigured,bridgeReady,discordStaffReady,originReady].every(Boolean),
     environment: String(env?.APP_ENV ?? "unknown"),
     featureEnabled,
@@ -59,6 +60,7 @@ export function buildStatusSnapshot(env, schemaReady) {
     },
     moderation: {
       configured: moderationConfigured,
+      staffReview,
       model: moderationModel(env)
     },
     identity: {

@@ -142,7 +142,7 @@ a{color:#b3201a}a:hover{color:#7d120e}
 }
 @media (max-width:520px){.hdr-play{display:none !important}}
 
-</style><link rel="stylesheet" href="../../../assets/exact-workflows.css"><link rel="stylesheet" href="../../../assets/site-refinements.css?v=header-20261119">
+</style><link rel="stylesheet" href="../../../assets/exact-workflows.css?v=2"><link rel="stylesheet" href="../../../assets/site-refinements.css?v=header-20261119">
 <link rel="stylesheet" href="../../../assets/foot-fold.css?v=072f82d1">
 <meta name="robots" content="noindex,nofollow,noarchive">
 </head>
@@ -224,7 +224,7 @@ a{color:#b3201a}a:hover{color:#7d120e}
     <section class="admin-service-panel" aria-labelledby="service-status-title">
       <div class="admin-panel-heading">
         <div>
-          <p class="admin-eyebrow">Development readiness</p>
+          <p class="admin-eyebrow">Setup check</p>
           <h2 id="service-status-title">Service status</h2>
         </div>
         <p id="serviceStatusMessage" role="status">Checking…</p>
@@ -338,7 +338,7 @@ a{color:#b3201a}a:hover{color:#7d120e}
                   </label>
                   <div class="admin-static-field admin-banner-field" id="bannerMediaField">
                     <label for="bannerMediaInput">Banner / cover image</label>
-                    <p>PNG or JPEG. The browser removes normal embedded metadata, then the server validates the bytes and runs the free OpenAI moderation pass before private R2 storage.</p>
+                    <p>PNG or JPEG. The browser removes normal embedded metadata, then the server validates the file before storing it privately. It is also screened automatically when that is set up.</p>
                     <div class="admin-banner-preview" id="bannerMediaPreview" hidden>
                       <img id="bannerMediaPreviewImage" alt="Current competition banner preview">
                     </div>
@@ -488,8 +488,8 @@ a{color:#b3201a}a:hover{color:#7d120e}
                     <span>Always required before an entry becomes public.</span>
                   </article>
                   <article>
-                    <strong>OpenAI Moderation API</strong>
-                    <span>Always screens submitted text and images. API failure fails closed.</span>
+                    <strong>Content screening</strong>
+                    <span>Text and images are screened automatically when an OpenAI key is set, and a failed check blocks the entry. Without a key, staff must check everything before approving.</span>
                   </article>
                   <article>
                     <strong>Minecraft privacy review</strong>
@@ -601,8 +601,8 @@ a{color:#b3201a}a:hover{color:#7d120e}
 </div>
 </footer>
 
-  <script type="module" src="../../../assets/competitions-admin.js?v=1"></script>
-  <script type="module" src="../../../assets/competitions-admin-media.js?v=3"></script>
+  <script type="module" src="../../../assets/competitions-admin.js?v=3"></script>
+  <script type="module" src="../../../assets/competitions-admin-media.js?v=5"></script>
   <script type="module" src="../../../assets/site-account.js?v=8"></script>
 <script src="../../../assets/enthusia.js?v=integration1" defer></script>
 <script type="module" src="../../../assets/exact-admin-layout.js"></script><script type="module" src="../../../assets/staff-navigation.js"></script><script src="../../../assets/foot-fold.js?v=7f718951" defer></script>

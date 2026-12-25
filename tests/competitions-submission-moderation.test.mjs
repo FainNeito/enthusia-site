@@ -132,14 +132,14 @@ test("approval records the reviewed state and exact before status", async () => 
   database.close();
 });
 
-test("approval rechecks image moderation inside the status write", async () => {
+for (const state of ["PENDING", "BLOCKED", "ERROR"]) test(`approval rejects a ${state} image inside the status write`, async () => {
   const database = await seededDatabase();
   insertPassedImage(database);
   insertLocation(database);
 
   const result = await moderateSubmission(d1(database, {
     beforeBatch(current) {
-      current.prepare("UPDATE submission_images SET moderation_state = 'REVIEW' WHERE id = ?").run(IMAGE_ID);
+      current.prepare("UPDATE submission_images SET moderation_state = ? WHERE id = ?").run(state, IMAGE_ID);
     }
   }), decision());
 
@@ -147,6 +147,53 @@ test("approval rechecks image moderation inside the status write", async () => {
   assert.equal(database.prepare("SELECT status FROM submissions WHERE id = ?").get(SUBMISSION_ID).status, "PENDING_REVIEW");
   assert.equal(moderationCount(database), 0);
   assert.equal(auditCount(database), 0);
+  database.close();
+});
+
+test("staff approval passes images awaiting review and only those", async () => {
+  const database = await seededDatabase();
+  insertPassedImage(database);
+  insertLocation(database);
+  database.prepare("UPDATE submission_images SET moderation_state = 'REVIEW'").run();
+  const state = () => database.prepare("SELECT moderation_state AS state FROM submission_images").get().state;
+
+  assert.deepEqual(await moderateSubmission(d1(database), decision()), { status: "CONFLICT" });
+  assert.equal(state(), "REVIEW");
+  assert.equal(auditCount(database), 0);
+  assert.deepEqual(await moderateSubmission(d1(database), decision({ expectedRevision: 2 })), { status: "CONFLICT" });
+  assert.equal(state(), "REVIEW");
+  assert.equal(auditCount(database), 0);
+
+  assert.equal((await moderateSubmission(d1(database), decision({ expectedRevision: 1 }))).status, "UPDATED");
+  assert.equal(state(), "PASSED");
+  database.close();
+});
+
+test("a manual text check appearing before the write also requires the reviewed revision", async () => {
+  const database = await seededDatabase();
+  insertPassedImage(database);
+  insertLocation(database);
+  const result = await moderateSubmission(d1(database, {
+    beforeBatch(current) {
+      current.prepare(`
+        INSERT INTO moderation_checks (id, competition_id, submission_id,
+          target_type, provider, model, outcome, categories_json, scores_json, content_hash, checked_at)
+        VALUES ('manual-check', ?, ?, 'TITLE', 'staff', 'manual', 'REVIEW', '{}', '{}', ?, ?)
+      `).run(COMPETITION_ID, SUBMISSION_ID, "a".repeat(64), NOW);
+    }
+  }), decision());
+  assert.deepEqual(result, { status: "CONFLICT" });
+  assert.equal(auditCount(database), 0);
+  assert.equal((await moderateSubmission(d1(database), decision({ expectedRevision: 1 }))).status, "UPDATED");
+  database.close();
+});
+
+test("asking for changes leaves images awaiting review", async () => {
+  const database = await seededDatabase();
+  insertPassedImage(database);
+  database.prepare("UPDATE submission_images SET moderation_state = 'REVIEW'").run();
+  await moderateSubmission(d1(database), decision({ action: "NEEDS_CHANGES", publicReason: "New photo please" }));
+  assert.equal(database.prepare("SELECT moderation_state AS state FROM submission_images").get().state, "REVIEW");
   database.close();
 });
 

@@ -1,7 +1,7 @@
 import { playerSkinUrl } from './player-skin-url.js';
 import { initParticipant } from './competitions-participant-v2.js?v=4';
 import { exactDetailOverview } from './exact-detail.js?v=entry3';
-import { detailStage, entryCard, hero as competitionHero, openEntry, renderCatalog } from './competitions-view.js';
+import { detailStage, entryCard, hero as competitionHero, linkedEntry, openEntry, renderCatalog } from './competitions-view.js?v=entry-links';
 const API_ROOT = "/api/competitions";
 
 function text(value, fallback = "") {
@@ -222,7 +222,7 @@ function renderOverview(root, payload) {
     const members = document.createElement("div"); members.className = "competition-winner-members"; members.dataset.count = String(playerNames.length); members.style.setProperty("--winner-columns", String(Math.min(3, Math.max(1, playerNames.length))));
     for (const playerName of playerNames) { const member = document.createElement("div"); member.className = "competition-winner-member"; const skin = document.createElement("img"); skin.src = playerSkinUrl(playerName,180,"body"); skin.alt = `${playerName} Minecraft skin`; const name = document.createElement("strong"); name.textContent = playerName; member.append(skin, name); members.append(member); }
     intro.append(teamLabel); copy.append(intro);
-    const view = document.createElement("button"); view.type = "button"; view.className = "competition-primary-action"; view.textContent = "View winning entry"; view.addEventListener("click", () => openEntry(payload.submissions, winnerEntry?.id)); copy.append(view);
+    const view = document.createElement("button"); view.type = "button"; view.className = "competition-primary-action"; view.textContent = "View winning entry"; view.addEventListener("click", () => openEntry(competition, payload.submissions, winnerEntry?.id)); copy.append(view);
     if (members.children.length) winner.append(members); winner.append(copy); summary.append(winner); section.append(dates, summary);
   }
 
@@ -287,7 +287,7 @@ function renderEntries(root, payload) {
   const grid = document.createElement("div");
   grid.className = "cv-grid";
   const orderedSubmissions = [...submissions].sort((a, b) => (placements.get(a.id) ?? 999) - (placements.get(b.id) ?? 999));
-  grid.append(...orderedSubmissions.map((entry) => entryCard(entry, { entries: orderedSubmissions, place: completed ? placements.get(entry.id) ?? 0 : 0 })));
+  grid.append(...orderedSubmissions.map((entry) => entryCard(entry, { competition: payload.competition, entries: orderedSubmissions, place: completed ? placements.get(entry.id) ?? 0 : 0 })));
   section.append(grid);
   root.append(section);
 }
@@ -330,8 +330,8 @@ function resultCard(result, submissions, competition, podium = false) {
     edited.textContent = "Edited by staff";
     card.append(edited);
   }
-  card.addEventListener("click", (event) => { if (!event.target.closest("button,a")) openEntry(submissions, result.submissionId); });
-  card.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openEntry(submissions, result.submissionId); } });
+  card.addEventListener("click", (event) => { if (!event.target.closest("button,a")) openEntry(competition, submissions, result.submissionId); });
+  card.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openEntry(competition, submissions, result.submissionId); } });
   card.addEventListener("pointerenter", () => warmEntryImages(entry), { once: true });
   card.addEventListener("focus", () => warmEntryImages(entry), { once: true });
   card.addEventListener("pointerdown", () => warmEntryImages(entry), { once: true });
@@ -618,6 +618,11 @@ async function loadDetail() {
     // A finished competition opens on its results.
     tabs.querySelector('[data-tab="results"]')?.click();
     void initParticipant(slug, { tabs, content }, payload);
+    const wanted = linkedEntry(payload, location.hash);
+    if (wanted) {
+      if (!completed) tabs.querySelector('[data-tab="entries"]')?.click();
+      openEntry(competition, payload.submissions, wanted.id);
+    }
   } catch {
     const error = document.createElement("div");
     error.className = "competition-error";

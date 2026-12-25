@@ -13,6 +13,13 @@ const nth = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', '
 const count = (n, one, many = one + 's') => n + ' ' + (n === 1 ? one : many);
 export const builders = entry => { const names = [...new Set((entry?.participants ?? []).map(p => p.playerName).filter(Boolean))]; return names.length || !entry?.ownerName ? names : [entry.ownerName]; };
 export const detailUrl = (competition, hash = '') => 'detail.html?competition=' + encodeURIComponent(competition.slug) + hash;
+export function entryShareUrl(competition, id, currentHref) {
+  return new URL(detailUrl(competition, '#entry-' + encodeURIComponent(id)), currentHref).href;
+}
+export function linkedEntry(payload, hash) {
+  if (!payload.entriesVisible || !hash.startsWith('#entry-')) return null;
+  return (payload.submissions ?? []).find(entry => '#entry-' + encodeURIComponent(entry.id) === hash) ?? null;
+}
 export function picture(competition) {
   const id = competition.config?.appearance?.bannerImageId;
   if (typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id)) return API + '/media/' + encodeURIComponent(id.toLowerCase());
@@ -74,8 +81,8 @@ export function hero(competition, extra = []) {
 /* ---- one entry ---- */
 const photos = entry => { const list = (entry.images ?? []).map(i => i.url).filter(Boolean); return list.length ? list : [entry.coverImageUrl || shot('01')]; };
 const faces = names => el('div', { class: 'cv-faces' }, [...names.slice(0, 3).map(name => { const node = head(name); node.title = name; return node; }), names.length === 1 || names.length > 3 ? el('span', { text: names.length === 1 ? names[0] : '+' + (names.length - 3) }) : null]);
-export function entryCard(entry, { entries = [entry], place = 0, ballot = null } = {}) {
-  const list = photos(entry), cover = photo(entry.coverImageUrl || list[0], ''), open = el('button', { type: 'button', class: 'cv-open', 'aria-label': 'Open ' + entry.title, onclick: () => openEntry(entries, entry.id, ballot) }, [cover]);
+export function entryCard(entry, { competition, entries = [entry], place = 0, ballot = null } = {}) {
+  const list = photos(entry), cover = photo(entry.coverImageUrl || list[0], ''), open = el('button', { type: 'button', class: 'cv-open', 'aria-label': 'Open ' + entry.title, onclick: () => openEntry(competition, entries, entry.id, ballot) }, [cover]);
   const card = el('article', { class: 'panel cv-card' + (place && place < 4 ? ' p' + place : '') }, [open,
     place ? el('span', { class: 'cv-ribbon', text: nth(place) + ' place' }) : null,
     list.length > 1 ? el('span', { class: 'cv-many', text: count(list.length, 'photo') }) : null,
@@ -90,8 +97,9 @@ export function entryCard(entry, { entries = [entry], place = 0, ballot = null }
   return card;
 }
 const ROLES = { OWNER: 'Owner', MAIN: 'Builder', HELPER: 'Helper', GUILD_WORKER: 'Guild worker' };
-export function openEntry(entries, id, ballot = null) {
-  let at = Math.max(0, entries.findIndex(entry => entry.id === id)), shown = 0;
+export function openEntry(competition, entries, id, ballot = null) {
+  let at = entries.findIndex(entry => entry.id === id), shown = 0;
+  if (at < 0) return;
   const from = document.activeElement, box = el('div', { class: 'cv-view' }), dialog = el('dialog', { class: 'en cv-dialog' }, [box]);
   const draw = () => {
     const entry = entries[at]; if (!entry) return dialog.close();
@@ -99,7 +107,7 @@ export function openEntry(entries, id, ballot = null) {
     const turn = by => { shown = (shown + by + list.length) % list.length; draw(); }, move = by => { at = (at + by + entries.length) % entries.length; shown = 0; draw(); box.scrollTop = 0; };
     const stage = el('div', { class: 'cv-stage' }, [el('button', { type: 'button', class: 'cv-big', 'aria-label': 'Enlarge photo', onclick: () => dialog.classList.toggle('full') }, [big]),
       ...(list.length > 1 ? [press('btn btn-dark cv-prev', '‹', () => turn(-1), { 'aria-label': 'Previous photo' }), press('btn btn-dark cv-next', '›', () => turn(1), { 'aria-label': 'Next photo' }), el('span', { class: 'cv-many', text: `${shown + 1} / ${list.length}` })] : [])]);
-    const share = press('btn btn-dark', 'Copy link', async () => { try { const url = new URL(location.href); url.hash = 'entry-' + entry.id; await navigator.clipboard.writeText(url.href); share.textContent = 'Copied'; } catch { share.textContent = 'Could not copy'; } });
+    const share = press('btn btn-dark', 'Copy link', async () => { try { await navigator.clipboard.writeText(entryShareUrl(competition, entry.id, location.href)); share.textContent = 'Copied'; } catch { share.textContent = 'Could not copy'; } });
     const team = entry.participants?.length ? entry.participants : builders(entry).map(playerName => ({ playerName, role: 'OWNER' }));
     box.replaceChildren(press('btn btn-gold cv-close', '×', () => dialog.close(), { 'aria-label': 'Close entry' }), stage, el('div', { class: 'cv-about' }, [
       el('div', { class: 'cv-title' }, [el('h2', { text: entry.title }), el('div', { class: 'cv-acts' }, [ballot ? ballot.heart(entry) : null, share])]),
@@ -217,8 +225,8 @@ export function renderCatalog(competitions, standard) {
       chip.textContent = count(entries.length, 'entry', 'entries');
       const ballot = competition.lifecycleState === 'VOTING' && competition.config?.voting?.enabled && entries.length ? makeBallot(competition) : null;
       if (ballot) under.append(ballot.bar);
-      grid.replaceChildren(...(entries.length ? entries.map(entry => entryCard(entry, { entries, ballot })) : [tile('bricks', 'No entries yet', 'Approved entries appear here'), plan('How this one will run')]));
-      const wanted = location.hash.startsWith('#entry-') && entries.find(e => '#entry-' + e.id === location.hash); if (wanted) openEntry(entries, wanted.id, ballot);
+      grid.replaceChildren(...(entries.length ? entries.map(entry => entryCard(entry, { competition, entries, ballot })) : [tile('bricks', 'No entries yet', 'Approved entries appear here'), plan('How this one will run')]));
+      const wanted = linkedEntry(payload, location.hash); if (wanted) openEntry(competition, entries, wanted.id, ballot);
     } catch { if (mine === run) grid.replaceChildren(el('div', { class: 'cv-wait' }, [el('p', { text: 'The entries could not be loaded.' }), press('btn btn-dark', 'Try again', () => show(competition))])); }
   }
   const asked = new URLSearchParams(location.search).get('competition');
@@ -237,8 +245,8 @@ function renderPast(root, list) {
     const fill = async () => {
       body.replaceChildren(el('p', { class: 'cv-wait', role: 'status', text: 'Loading entries...' }));
       try {
-        const payload = await load(competition.slug), rank = places(payload), entries = [...(payload.submissions ?? [])].sort((a, b) => (rank.get(a.id) ?? 999) - (rank.get(b.id) ?? 999));
-        body.replaceChildren(el('div', { class: 'cv-bar' }, [el('span', { class: 'cv-count', text: count(entries.length, 'entry', 'entries') }), el('div', { class: 'cv-tabs' }, [el('a', { class: 'btn btn-dark', href: detailUrl(competition), text: 'Full results' })])]), entries.length ? el('div', { class: 'cv-grid' }, entries.map(entry => entryCard(entry, { entries, place: rank.get(entry.id) ?? 0 }))) : el('p', { text: 'No entries were published.' }));
+        const payload = await load(competition.slug), rank = places(payload), entries = [...(payload.entriesVisible ? payload.submissions ?? [] : [])].sort((a, b) => (rank.get(a.id) ?? 999) - (rank.get(b.id) ?? 999));
+        body.replaceChildren(el('div', { class: 'cv-bar' }, [el('span', { class: 'cv-count', text: count(entries.length, 'entry', 'entries') }), el('div', { class: 'cv-tabs' }, [el('a', { class: 'btn btn-dark', href: detailUrl(competition), text: 'Full results' })])]), entries.length ? el('div', { class: 'cv-grid' }, entries.map(entry => entryCard(entry, { competition, entries, place: rank.get(entry.id) ?? 0 }))) : el('p', { text: 'No entries were published.' }));
       } catch { body.replaceChildren(el('div', { class: 'cv-wait' }, [el('p', { text: 'The entries could not be loaded.' }), press('btn btn-dark', 'Try again', fill)])); }
     };
     open.addEventListener('click', () => { const on = open.getAttribute('aria-expanded') !== 'true'; open.setAttribute('aria-expanded', String(on)); body.hidden = !on; if (on && !body.childElementCount) fill(); });

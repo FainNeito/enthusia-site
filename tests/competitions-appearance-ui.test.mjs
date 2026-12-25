@@ -25,7 +25,7 @@ test("catalog loads live competitions and links to the calendar and player accou
   assert.doesNotMatch(catalogHtml, /calendar-redirect\.js|http-equiv="refresh"/);
   assert.match(catalogHtml, /data-competition-page="catalog"/);
   assert.match(catalogHtml, /id="featuredCompetition"/);
-  assert.match(catalogHtml, /src="\.\.\/assets\/competitions\.js"/);
+  assert.match(catalogHtml, /src="\.\.\/assets\/competitions\.js(?:\?v=\d+)?"/);
   assert.match(catalogHtml, /href="\.\.\/events\.html"/);
   assert.match(catalogHtml, /href="\.\.\/account\.html"/);
   for (const html of [detailHtml]) {

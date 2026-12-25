@@ -57,6 +57,7 @@ function fillGuildDetails(live, capture) {
   for (const [key, value] of Object.entries(live ?? {})) {
     if (value !== null && value !== undefined && value !== '') detail[key] = value;
   }
+  if (live?.rosterLive) return detail;
   const listed = live?.membersList ?? [];
   const useCaptured = listed.length === 0 && detail.members === capture.guild.members;
   const names = useCaptured ? capture.names : listed;
@@ -84,9 +85,10 @@ function groupRoster(names, groups) {
 }
 
 // A newer full directory decides which guilds exist and how many members they have.
-// The published rosters then only supply ranks, and names the directory could not resolve.
+// The published rosters then only supply ranks, and names the directory could not resolve,
+// for guilds whose ranks are not in the directory itself.
 function addRosterRanks(guild, profile, capturedAt) {
-  if (!profile) return guild;
+  if (!profile || guild.rosterLive) return guild;
   const current = guild.membersList?.length > 0 && !guild.rosterCapturedAt;
   const rankGroups = current ? groupRoster(guild.membersList, profile.rankGroups)
     : profile.rankGroups.map(group => ({ ...group, members: [...group.members].sort(compareNames) }));
@@ -108,14 +110,16 @@ export async function addPublishedGuildRosters(response, db) {
     guildRosterStale:Date.now()-Date.parse(snapshot.generatedAt)>15*60000};
   if(data.limited===false&&Date.parse(data.updatedAt)>Date.parse(snapshot.generatedAt)){
     const profiles=new Map(snapshot.items.map(profile=>[normalizeId(profile.id),profile]));
-    return json({...data,...sync,items:data.items.map(guild=>addRosterRanks(guild,profiles.get(normalizeId(guild.id)),snapshot.generatedAt))});
+    const items=data.items.map(guild=>addRosterRanks(guild,profiles.get(normalizeId(guild.id)),snapshot.generatedAt));
+    const usesSaved=items.some(guild=>guild.rankGroups&&!guild.rosterLive);
+    return json({...data,...sync,guildRosterStale:sync.guildRosterStale&&usesSaved,items});
   }
   const directory=new Map(data.items.map(guild=>[normalizeId(guild.id),guild]));
   // The publisher reads the whole guild table in the same SQLite transaction as the rosters.
   const items=snapshot.items.map(profile=>{
     const baseline=directory.get(normalizeId(profile.id))??{};
     const rankGroups=profile.rankGroups.map(group=>({...group,members:group.members.sort(compareNames)}));
-    return {...baseline,...profile,rankGroups,membersList:rankGroups.flatMap(group=>group.members),
+    return {...baseline,rosterLive:undefined,membersUnnamed:undefined,...profile,rankGroups,membersList:rankGroups.flatMap(group=>group.members),
       rosterCapturedAt:snapshot.generatedAt};
   });
   return json({...data,items,...sync});

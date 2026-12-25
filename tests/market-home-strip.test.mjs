@@ -13,13 +13,16 @@ function node() {
     replaceChildren(...children){this.children=children;},
   };
 }
+function cardText(child) {
+  return [child.href,child.textContent,...child.children.map(cardText)].join(' ');
+}
 function render(data) {
   const strip = node(), note = node();
   const document = {currentScript:{src:'https://example.org/market/exact-view.js'},
     createElement:node, getElementById:id=>id==='mi-strip'?strip:id==='mi-strip-note'?note:null};
   const model={currentWeek:'2026-12-21',coverageComplete:false,live:[],winners:[],items:[],...data};
   runInNewContext(source,{document,URL,URLSearchParams,AbortSignal,fetch:async()=>null,window:{EnthusiaMarketWeeklyCard:()=>({}),EnthusiaMarketDesignModel:model,EnthusiaMarketHistory:{...history,marketWeekKey}}});
-  return {cards:strip.children.map(child=>JSON.stringify(child)),note};
+  return {cards:strip.children.map(cardText),note};
 }
 
 test('partial sales show recorded leaders and daily prices without declaring a winner',()=>{

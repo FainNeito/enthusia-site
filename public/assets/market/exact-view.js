@@ -915,12 +915,12 @@
     ].filter(Boolean);
     if (!cards.length) cards.push(h("a", {class:"btn btn-dark mi-strip-tile", href:"market.html", text:"Browse player shops while sales data is unavailable."}));
     strip.replaceChildren(...cards);
-    showStripNote(last);
+    if (!model.preview && (last || live[0])) showStripNote(last);
   }
 
   function showStripNote(last) {
     const note = $("mi-strip-note");
-    if (note && !model.preview && (last || live[0])) {
+    if (note) {
       note.hidden = model.coverageComplete && (!last || last.confirmed);
       note.textContent = "Rankings reflect recorded sales only." + (last && !last.confirmed ? " Last week’s winner is unconfirmed." : "");
     }

@@ -85,4 +85,22 @@ class BridgeConfigTest {
         config.set("server.allow-non-loopback-bind", true);
         assertThrows(IllegalArgumentException.class, () -> BridgeConfig.from(config, bearer, hmac, connector));
     }
+    @Test
+    void outboundAccessPairIsOptionalButMustBeCompleteAndSeparateWhenRequired() {
+        YamlConfiguration config = new YamlConfiguration();
+        String bearer = "b".repeat(48), hmac = "h".repeat(48), connector = "c".repeat(48);
+        config.set("server.enabled", true);
+        config.set("outbound.enabled", true);
+        config.set("outbound.url", "wss://relay.example/v1/connector");
+        assertFalse(BridgeConfig.from(config, bearer, hmac, connector).outbound().accessRequired());
+        config.set("outbound.access-required", true);
+        assertThrows(IllegalArgumentException.class, () -> BridgeConfig.from(config, bearer, hmac, connector));
+        assertThrows(IllegalArgumentException.class, () -> BridgeConfig.from(config, bearer, hmac, connector, "connector.access", null));
+        assertThrows(IllegalArgumentException.class, () -> BridgeConfig.from(config, bearer, hmac, connector, "connector.access", bearer));
+        assertThrows(IllegalArgumentException.class, () -> BridgeConfig.from(config, bearer, hmac, connector, "connector.access", "bad\r\nsecret"));
+        BridgeConfig result = BridgeConfig.from(config, bearer, hmac, connector, "connector.access", "a".repeat(48));
+        assertTrue(result.outbound().accessRequired());
+        assertEquals("connector.access", result.outbound().accessClientId());
+        assertFalse(result.outbound().toString().contains("a".repeat(48)));
+    }
 }

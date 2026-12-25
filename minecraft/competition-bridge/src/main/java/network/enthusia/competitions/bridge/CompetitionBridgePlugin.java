@@ -156,7 +156,8 @@ public final class CompetitionBridgePlugin extends JavaPlugin implements Listene
         if (!config.outbound().enabled()) return null;
         OutboundRelay relay = new OutboundRelay(config.outbound().url(),
                 java.net.URI.create("http://127.0.0.1:" + config.server().port()), config.outbound().connectorToken(),
-                config.security().hmacSecret(), Math.min(65536, config.server().maxRequestBytes()),
+                config.security().hmacSecret(), config.outbound().accessClientId(), config.outbound().accessClientSecret(),
+                Math.min(65536, config.server().maxRequestBytes()),
                 Math.min(config.server().workerThreads(), 4), getLogger());
         relay.start();
         return relay;

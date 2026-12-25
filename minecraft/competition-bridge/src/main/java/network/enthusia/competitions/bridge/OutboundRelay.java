@@ -45,6 +45,8 @@ final class OutboundRelay implements AutoCloseable {
     private final URI loopback;
     private final String connectorToken;
     private final String hmacSecret;
+    private final String accessClientId;
+    private final String accessClientSecret;
     private final int maxRequestBytes;
     private final Logger logger;
     private final HttpClient client = HttpClient.newBuilder()
@@ -61,11 +63,14 @@ final class OutboundRelay implements AutoCloseable {
 
     // Package-private constructor permits a loopback WebSocket fixture. Runtime
     // configuration only permits exact wss:// URLs and the fixed local listener.
-    OutboundRelay(URI endpoint, URI loopback, String connectorToken, String hmacSecret, int maxRequestBytes, int concurrency, Logger logger) {
+    OutboundRelay(URI endpoint, URI loopback, String connectorToken, String hmacSecret, String accessClientId, String accessClientSecret,
+                  int maxRequestBytes, int concurrency, Logger logger) {
         this.endpoint = endpoint;
         this.loopback = loopback;
         this.connectorToken = connectorToken;
         this.hmacSecret = hmacSecret;
+        this.accessClientId = accessClientId;
+        this.accessClientSecret = accessClientSecret;
         this.maxRequestBytes = maxRequestBytes;
         this.logger = logger;
         workers = new ThreadPoolExecutor(concurrency, concurrency, 0, TimeUnit.SECONDS,
@@ -97,10 +102,14 @@ final class OutboundRelay implements AutoCloseable {
             if (current != null) {
                 send(current, "ping");
             } else if (connecting.compareAndSet(false, true)) {
-                client.newWebSocketBuilder()
+                WebSocket.Builder builder = client.newWebSocketBuilder()
                         .connectTimeout(Duration.ofSeconds(4))
-                        .header("Authorization", "Bearer " + connectorToken)
-                        .buildAsync(endpoint, new Listener())
+                        .header("Authorization", "Bearer " + connectorToken);
+                if (!accessClientId.isEmpty()) {
+                    builder.header("CF-Access-Client-Id", accessClientId)
+                            .header("CF-Access-Client-Secret", accessClientSecret);
+                }
+                builder.buildAsync(endpoint, new Listener())
                         .whenComplete((ws, error) -> {
                             connecting.set(false);
                             if (error != null && !closed) logger.fine("Competition relay unavailable; retrying");

@@ -34,7 +34,7 @@ public final class VerifyOutboundRelay {
             });
             server.start();
             try (var relay = new OutboundRelay(URI.create(args[0]), URI.create("http://127.0.0.1:" + server.getAddress().getPort()),
-                    "c".repeat(48), "h".repeat(48), 65536, 4, Logger.getLogger("fixture"))) {
+                    "c".repeat(48), "h".repeat(48), "connector.access", "a".repeat(48), 65536, 4, Logger.getLogger("fixture"))) {
                 relay.start();
                 long deadline = System.currentTimeMillis() + 15000;
                 while (!relay.connected() && System.currentTimeMillis() < deadline) Thread.sleep(50);

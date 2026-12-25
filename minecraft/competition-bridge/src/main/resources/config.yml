@@ -22,6 +22,13 @@ outbound:
   url: ""
   # Prefer ENTHUSIA_COMPETITION_RELAY_CONNECTOR_TOKEN; distinct from both bridge secrets.
   connector-token: ""
+  # Optional Cloudflare Access Service Auth for the WebSocket upgrade.
+  # Use a connector-specific token, not the website's Access token.
+  access-required: false
+  access-client-id: ""
+  access-client-secret: ""
+  # Prefer ENTHUSIA_COMPETITION_RELAY_ACCESS_CLIENT_ID and
+  # ENTHUSIA_COMPETITION_RELAY_ACCESS_CLIENT_SECRET.
 
 security:
   # Prefer environment variables ENTHUSIA_COMPETITION_BRIDGE_BEARER_TOKEN and

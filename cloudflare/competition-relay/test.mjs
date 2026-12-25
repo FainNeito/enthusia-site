@@ -16,13 +16,13 @@ const source = join(root,"scripts/competition-relay-contract/network/enthusia/co
 const b="b".repeat(48), h="h".repeat(48), c="c".repeat(48);
 const mf = new Miniflare({
   modules:true, modulesRules:[{type:"ESModule",include:["**/*.js"]}],
-  scriptPath:fileURLToPath(new URL("./src/index.js",import.meta.url)), modulesRoot:root,
+  scriptPath:fileURLToPath(new URL("./test-edge.js",import.meta.url)), modulesRoot:root,
   compatibilityDate:"2026-07-30", durableObjects:{COMPETITION_RELAY:{className:"CompetitionRelay",useSQLite:true}},
   bindings:{RELAY_CONNECTOR_TOKEN:c,COMPETITION_BRIDGE_BEARER_TOKEN:b,COMPETITION_BRIDGE_HMAC_SECRET:h},
   host:"127.0.0.1",port:0
 });
 const original=globalThis.fetch;
-const env={COMPETITION_BRIDGE_ORIGIN:"https://relay.test",COMPETITION_BRIDGE_BEARER_TOKEN:b,COMPETITION_BRIDGE_HMAC_SECRET:h};
+const env={COMPETITION_BRIDGE_ORIGIN:"https://relay.test",COMPETITION_BRIDGE_BEARER_TOKEN:b,COMPETITION_BRIDGE_HMAC_SECRET:h,COMPETITION_BRIDGE_ACCESS_REQUIRED:"true",COMPETITION_BRIDGE_ACCESS_CLIENT_ID:"site.access",COMPETITION_BRIDGE_ACCESS_CLIENT_SECRET:"s".repeat(48)};
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 let last;
 globalThis.fetch=async(url,options)=>{
@@ -32,13 +32,14 @@ globalThis.fetch=async(url,options)=>{
 };
 const path="/v1/competitions/player-lookup";
 const send=(payload={minecraftName:"Fixture"})=>signedCompetitionBridgeRequest(env,path,payload);
-const connect=async(token=c)=>mf.dispatchFetch("http://localhost/v1/connector",{headers:{upgrade:"websocket",authorization:"Bearer "+token}});
+const connect=async(token=c)=>mf.dispatchFetch("http://localhost/v1/connector",{headers:{upgrade:"websocket",authorization:"Bearer "+token,"CF-Access-Client-Id":"connector.access","CF-Access-Client-Secret":"a".repeat(48)}});
 let child;
 try {
   const compiled=spawnSync(java("javac"),["-cp",jar,"-d",directory,source],{encoding:"utf8",timeout:30000});
   assert.equal(compiled.status,0,compiled.stderr || compiled.error?.message);
   const url=await mf.ready;
   const endpoint=String(url).replace("http:","ws:")+"v1/connector";
+  assert.equal((await mf.dispatchFetch("http://localhost/v1/connector",{headers:{upgrade:"websocket",authorization:"Bearer "+c}})).status,403);
   assert.equal((await connect(b)).status,401);
   assert.equal((await send()).status,503);
   child=spawn(java("java"),["-cp",jar+delimiter+directory,"network.enthusia.competitions.bridge.VerifyOutboundRelay",endpoint,directory],{stdio:["pipe","pipe","pipe"]});

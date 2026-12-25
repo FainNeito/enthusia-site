@@ -25,7 +25,9 @@ public record BridgeConfig(
                 plugin.getConfig(),
                 System.getenv("ENTHUSIA_COMPETITION_BRIDGE_BEARER_TOKEN"),
                 System.getenv("ENTHUSIA_COMPETITION_BRIDGE_HMAC_SECRET"),
-                System.getenv("ENTHUSIA_COMPETITION_RELAY_CONNECTOR_TOKEN")
+                System.getenv("ENTHUSIA_COMPETITION_RELAY_CONNECTOR_TOKEN"),
+                System.getenv("ENTHUSIA_COMPETITION_RELAY_ACCESS_CLIENT_ID"),
+                System.getenv("ENTHUSIA_COMPETITION_RELAY_ACCESS_CLIENT_SECRET")
         );
     }
 
@@ -34,6 +36,11 @@ public record BridgeConfig(
     }
 
     static BridgeConfig from(FileConfiguration config, String environmentBearer, String environmentHmac, String environmentConnector) {
+        return from(config, environmentBearer, environmentHmac, environmentConnector, null, null);
+    }
+
+    static BridgeConfig from(FileConfiguration config, String environmentBearer, String environmentHmac,
+            String environmentConnector, String environmentAccessId, String environmentAccessSecret) {
         Objects.requireNonNull(config, "config");
         boolean enabled = config.getBoolean("server.enabled", false);
         Server server = loadServer(config, enabled);
@@ -41,7 +48,7 @@ public record BridgeConfig(
         return new BridgeConfig(
                 server,
                 security,
-                loadOutbound(config, server, security, environmentConnector),
+                loadOutbound(config, server, security, environmentConnector, environmentAccessId, environmentAccessSecret),
                 loadIntegrations(config),
                 new Staff(requireIdentifier(
                         config.getString("staff.review-permission", "enthusia.competitions.review"),
@@ -56,8 +63,8 @@ public record BridgeConfig(
         );
     }
 
-    private static Outbound loadOutbound(FileConfiguration config, Server server, Security security, String environmentConnector) {
-        if (!config.getBoolean("outbound.enabled", false)) return new Outbound(false, null, "");
+    private static Outbound loadOutbound(FileConfiguration config, Server server, Security security, String environmentConnector, String environmentAccessId, String environmentAccessSecret) {
+        if (!config.getBoolean("outbound.enabled", false)) return new Outbound(false, null, "", false, "", "");
         if (!server.enabled() || server.allowNonLoopbackBind() || !"127.0.0.1".equals(server.bindHost())) {
             throw new IllegalArgumentException("Outbound relay requires the enabled IPv4 loopback listener");
         }
@@ -74,7 +81,21 @@ public record BridgeConfig(
                 || (uri.getPort() != -1 && uri.getPort() != 443)) {
             throw new IllegalArgumentException("Outbound relay requires wss://host/v1/connector on port 443");
         }
-        return new Outbound(true, uri, token);
+        boolean accessRequired = config.getBoolean("outbound.access-required", false);
+        String accessId = firstNonBlank(environmentAccessId, config.getString("outbound.access-client-id", ""));
+        String accessSecret = firstNonBlank(environmentAccessSecret, config.getString("outbound.access-client-secret", ""));
+        if (accessId.isEmpty() != accessSecret.isEmpty() || (accessRequired && accessId.isEmpty())) {
+            throw new IllegalArgumentException("Outbound relay Access credentials must be supplied as a pair");
+        }
+        if (!accessId.isEmpty() && (!accessId.matches("[A-Za-z0-9._-]{1,256}")
+                || !accessSecret.matches("[A-Za-z0-9._-]{16,512}")
+                || accessId.toUpperCase(Locale.ROOT).contains("REPLACE_WITH_")
+                || accessSecret.toUpperCase(Locale.ROOT).contains("REPLACE_WITH_")
+                || accessId.equalsIgnoreCase("CHANGE_ME") || accessSecret.equalsIgnoreCase("CHANGE_ME")
+                || accessSecret.equals(token) || accessSecret.equals(security.bearerToken()) || accessSecret.equals(security.hmacSecret()))) {
+            throw new IllegalArgumentException("Outbound relay Access credentials are invalid or reused");
+        }
+        return new Outbound(true, uri, token, accessRequired, accessId, accessSecret);
     }
 
     private static Security loadSecurity(
@@ -178,7 +199,12 @@ public record BridgeConfig(
     }
 
     public record Server(boolean enabled, String bindHost, boolean allowNonLoopbackBind, int port, int workerThreads, int maxRequestBytes, int mainThreadTimeoutMs) {}
-    public record Outbound(boolean enabled, URI url, String connectorToken) {}
+    public record Outbound(boolean enabled, URI url, String connectorToken, boolean accessRequired,
+            String accessClientId, String accessClientSecret) {
+        @Override public String toString() {
+            return "Outbound[enabled=" + enabled + ", accessRequired=" + accessRequired + ", credentials=redacted]";
+        }
+    }
     public record Security(String bearerToken, String hmacSecret, int maxClockSkewSeconds, int nonceRetentionSeconds) {}
     public record Integrations(String playtimePlugin, String guildsPlugin, String loreItemsPlugin, String websiteGuildSubmitPermission, String lumaGuildsSubmitPermission) {}
     public record Staff(String reviewPermission) {}

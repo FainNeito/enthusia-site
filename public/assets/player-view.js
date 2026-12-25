@@ -1,3 +1,4 @@
+import { randomEntry } from './page-kit.js';
 /* Players: a searchable directory and one page per player (players.html#Name).
 Reads the same feeds as before: /api/community/players, /api/player-profile, the market export, guild quests, bounties and matches. */
 import { rankTag, hasTag } from './rank-tag.js';
@@ -13,7 +14,7 @@ const count = (n, one, many) => number(n) + ' ' + (n === 1 ? one : many);
 const words = key => key.split('/').at(-1).split('_').join(' ').replace(/\b\w/g, letter => letter.toUpperCase());
 const hours = minutes => minutes >= 60 ? number(Math.floor(minutes / 60)) + 'h' : Math.round(minutes) + 'm';
 const FULL = 2 ** 31 - 1;                                                         // the game's counters stop here
-const far = cm => (cm >= 10000000 ? number(Math.round(cm / 100000)) + ' km' : cm >= 100000 ? (cm / 100000).toFixed(1) + ' km' : Math.round(cm / 100) + ' m') + (cm >= FULL ? '+' : '');
+const far = cm => (cm >= 100 * 100000 ? number(Math.round(cm / 100000)) + ' km' : cm >= 100000 ? (cm / 100000).toFixed(1) + ' km' : Math.round(cm / 100) + ' m') + (cm >= FULL ? '+' : '');
 const hearts = tenths => number(Math.round(tenths / 20)) + (tenths >= FULL ? '+' : '');
 const short = n => n >= 1000000 ? (n / 1000000).toFixed(1).replace('.0', '') + 'M' : n >= 100000 ? Math.round(n / 1000) + 'K' : number(n);
 function shot(item) {
@@ -55,11 +56,12 @@ const travelled = stats => stats ? stats.walkedCm + stats.sprintedCm + stats.flo
 function compare(item, detail, all) {
   const field = el('input', { class: 'field', type: 'search', placeholder: 'Another player', autocomplete: 'off', 'aria-label': 'Compare with another player' }), hits = el('div', { class: 'mx-found' }), out = el('div', { 'aria-live': 'polite' }); let turn = 0;
   const pick = async other => {
-    const mine = ++turn; field.value = other.name; hits.replaceChildren(); out.replaceChildren(none('Loading\u2026')); const theirs = await profile(other); if (mine !== turn) return;
-    if (!theirs) { out.replaceChildren(none('No stats for ' + other.name + ' yet.')); return; }
+    const mine = ++turn; field.value = other.name; hits.replaceChildren(); out.replaceChildren(none('Loading\u2026')); const theirs = await profile(other); if (mine !== turn) return false;
+    if (!theirs) { out.replaceChildren(none('No stats for ' + other.name + ' yet.')); return false; }
     const cell = (a, b, text, name) => { const best = a > b && name !== 'Deaths'; return el('span', { class: best ? 'v win' : 'v', text: a === null || a === undefined ? '-' : text(a) }); };
     out.replaceChildren(el('div', { class: 'gd-duel' }, [el('span', {}, [head(skin(item)), item.name]), el('span', { text: 'vs' }), el('a', { href: '#' + encodeURIComponent(other.name) }, [head(skin(other)), other.name]),
     ...LINES.flatMap(([name, read, text = number]) => { const a = read(detail), b = read(theirs); return [cell(a, b, text, name), el('span', { class: 'k', text: name }), cell(b, a, text, name)]; })]));
+    return true;
   };
   const look = () => { const found = find(all, field.value).filter(other => other.id !== item.id).slice(0, 5); return found; };
   field.addEventListener('input', () => { const found = look(); hits.replaceChildren(...(found.length ? found.map(other => { const b = act('pp-hit', '', () => pick(other)); b.append(head(skin(other)), other.name); return b; }) : field.value.trim() ? [none('No player by that name.')] : [])); });
@@ -172,7 +174,7 @@ function home(all) {
   const sort = strip('mx-found', 'Order', Object.keys(sorts).filter(name => sorts[name].length).map(name => [name]), name => { order = name; limit = PAGE; draw(); });
   field.addEventListener('input', () => { limit = PAGE; draw(); }); field.addEventListener('keydown', event => { const hit = event.key === 'Enter' && find(all, field.value)[0]; if (hit) location.hash = encodeURIComponent(hit.name); });
   draw(); const known = all.filter(item => item.playtime >= 10);
-  view.replaceChildren(el('article', { class: 'gd-pic mh-feature pp-hero', 'aria-label': 'Most time played: ' + top.name }, [shot(top), el('span', { class: 'tag tag-gold mh-date', text: 'Most time played' }), body(skin(top), 'player-profile-skin'), el('div', {}, [el('a', { class: 'gd-name', href: '#' + encodeURIComponent(top.name), text: top.name }), el('p', { text: played(top) }), el('div', { class: 'gd-tags' }, [el('a', { class: 'btn btn-gold', href: '#' + encodeURIComponent(top.name), text: 'See their profile' }), known.length > 1 ? act('btn btn-dark', 'Surprise me', () => { location.hash = encodeURIComponent(known[Math.floor(Math.random() * known.length)].name); }) : null].filter(Boolean))])]),
+  view.replaceChildren(el('article', { class: 'gd-pic mh-feature pp-hero', 'aria-label': 'Most time played: ' + top.name }, [shot(top), el('span', { class: 'tag tag-gold mh-date', text: 'Most time played' }), body(skin(top), 'player-profile-skin'), el('div', {}, [el('a', { class: 'gd-name', href: '#' + encodeURIComponent(top.name), text: top.name }), el('p', { text: played(top) }), el('div', { class: 'gd-tags' }, [el('a', { class: 'btn btn-gold', href: '#' + encodeURIComponent(top.name), text: 'See their profile' }), known.length > 1 ? act('btn btn-dark', 'Surprise me', () => { location.hash = encodeURIComponent(randomEntry(known).name); }) : null].filter(Boolean))])]),
   el('label', { class: 'f pp-find' }, [el('span', { text: 'Find a player' }), field]), sort, grid, foot,
   el('div', { class: 'tl-next' }, [el('p', {}, [el('b', { text: 'Is one of these you?' }), ' Sign in to manage your account.']), el('div', {}, [el('a', { class: 'btn btn-gold', href: 'account.html', text: 'Your account' })])]));
   return field;

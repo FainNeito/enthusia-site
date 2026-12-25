@@ -1,3 +1,4 @@
+import { randomEntry } from './page-kit.js';
 /* Creators: one video on the big screen, the rest a tap away. */
 import { api, el } from './community-dom.js';
 import { icon, body, act } from './page-kit.js';
@@ -7,7 +8,7 @@ const by = video => people.includes(video.by) ? video.by : 'Others', seen = () =
 const poster = (video, extra = {}) => el('img', { src: video.pic, alt: '', loading: 'lazy', width: 480, height: 270, ...extra });
 function stage(video) {
   now = video; const pic = poster(video, { loading: 'eager', class: 'mv-back' });
-  one('screen').replaceChildren(pic, el('div', {}, [el('div', { class: 'gd-tags' }, [el('span', { class: 'tag tag-gold', text: video.by }), video.time ? el('span', { class: 'tag tag-dark', text: video.time }) : null].filter(Boolean)), el('h2', { class: 'gd-name', text: video.title }), el('div', { class: 'mv-go' }, [el('a', { class: 'btn btn-gold', href: video.href, target: '_blank', rel: 'noopener', text: 'Watch on YouTube' }), act('btn btn-dark', 'Surprise me', () => { const rest = seen().filter(v => v !== now); if (rest.length) stage(rest[Math.floor(Math.random() * rest.length)]); })])]));
+  one('screen').replaceChildren(pic, el('div', {}, [el('div', { class: 'gd-tags' }, [el('span', { class: 'tag tag-gold', text: video.by }), video.time ? el('span', { class: 'tag tag-dark', text: video.time }) : null].filter(Boolean)), el('h2', { class: 'gd-name', text: video.title }), el('div', { class: 'mv-go' }, [el('a', { class: 'btn btn-gold', href: video.href, target: '_blank', rel: 'noopener', text: 'Watch on YouTube' }), act('btn btn-dark', 'Surprise me', () => { const rest = seen().filter(v => v !== now); if (rest.length) stage(randomEntry(rest)); })])]));
   press([...one('videos').children], [...one('videos').children].find(node => node.video === video));
 }
 function draw() {

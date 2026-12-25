@@ -24,7 +24,7 @@ renderVals() {
 }
 
 (function () {
-  const $ = name => document.querySelector('[data-tl-' + name + ']');
+  const element = name => document.querySelector('[data-tl-' + name + ']');
   const bar = document.querySelector('.tl-bar');
   if (!bar) { window.EnthusiaDesign.mount(Component, {}); return; }
 
@@ -134,12 +134,12 @@ renderVals() {
     return box;
   }
 
-  const chips = [...bar.querySelectorAll('[data-chapter]')], search = $('search'), kind = $('kind'), names = new Map(chips.map(chip => [chip.dataset.chapter, chip.textContent]));
+  const chips = [...bar.querySelectorAll('[data-chapter]')], search = element('search'), kind = element('kind'), names = new Map(chips.map(chip => [chip.dataset.chapter, chip.textContent]));
   let chapter = 'ch2', before = 'ch2', newest = true, list = false;
   const filtering = () => search.value.trim() !== '' || kind.value !== 'all';
 
   function turn() {
-    const host = $('turn'); host.replaceChildren();
+    const host = element('turn'); host.replaceChildren();
     if (chapter === 'all') return;
     const order = [...document.querySelectorAll('.tl > .era')].map(era => era.dataset.era), at = order.indexOf(chapter);
     [[at - 1, 'btn btn-dark', '\u2039 '], [at + 1, 'btn btn-red', '']].forEach(function (side) {
@@ -166,10 +166,10 @@ renderVals() {
       era.querySelector('.tl-flow').replaceChildren(...parts);
     });
     chips.forEach(chip => chip.setAttribute('aria-pressed', String(chip.dataset.chapter === chapter)));
-    $('count').textContent = filtering() ? shown + ' of ' + pool.length + ' match' : shown + ' entries';
-    $('clear').hidden = !filtering();
-    $('empty').hidden = shown !== 0;
-    $('open').textContent = list ? 'Item view' : 'List view';
+    element('count').textContent = filtering() ? shown + ' of ' + pool.length + ' match' : shown + ' entries';
+    element('clear').hidden = !filtering();
+    element('empty').hidden = shown !== 0;
+    element('open').textContent = list ? 'Item view' : 'List view';
     turn();
   }
   function choose(key) {
@@ -189,9 +189,9 @@ renderVals() {
   chips.forEach(chip => chip.addEventListener('click', () => choose(chip.dataset.chapter)));
   search.addEventListener('input', filter);
   kind.addEventListener('change', filter);
-  $('clear').addEventListener('click', function () { search.value = ''; kind.value = 'all'; filter(); search.focus(); });
-  $('open').addEventListener('click', function () { list = !list; draw(); });
-  $('order').addEventListener('click', function () { newest = !newest; window.EnthusiaHistoryOrder(newest ? 'newest' : 'oldest'); $('order').textContent = newest ? 'Oldest first' : 'Newest first'; draw(); });
+  element('clear').addEventListener('click', function () { search.value = ''; kind.value = 'all'; filter(); search.focus(); });
+  element('open').addEventListener('click', function () { list = !list; draw(); });
+  element('order').addEventListener('click', function () { newest = !newest; window.EnthusiaHistoryOrder(newest ? 'newest' : 'oldest'); element('order').textContent = newest ? 'Oldest first' : 'Newest first'; draw(); });
   function follow() { const key = location.hash.slice(1);
     if (key.startsWith('find=')) { kind.value = 'all'; search.value = decodeURIComponent(key.slice(5)); was = false; filter(); bar.scrollIntoView(); return; }
   if (names.has(key)) { search.value = ''; kind.value = 'all'; was = false; choose(key); } }

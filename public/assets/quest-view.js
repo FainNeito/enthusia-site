@@ -29,7 +29,9 @@ function place(row, quest) {
 function stage() {
   const quest = week.quests.find(q => q.id === chosen), host = one('stage');
   host.hidden = !quest;
-  if (!quest) return;
+  if (quest) renderQuest(quest, host);
+}
+function renderQuest(quest, host) {
   const id = mine(), own = quest.standings.find(s => s.guildId === id), rest = quest.standings.slice(3), facts = [...quest.conditions, RULE[quest.provenance]].filter(Boolean);
   const shown = all ? rest : rest.filter(r => r.rank <= 5 || r.guildId === id);
   const personalNote = () => (id && !own ? el('p', { class: 'qv-note', text: guildOf(id).name + ' has no published score for this quest. That does not mean zero.' }) : own ? el('p', { class: 'qv-note', text: guildOf(id).name + ': ' + num(own.count) + ' of ' + num(quest.targetCount) + '. ' + state(own, quest) + '.' }) : null);

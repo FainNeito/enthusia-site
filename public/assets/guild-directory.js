@@ -55,11 +55,12 @@ function draw() {
 }
 
 /* Timeline entries that name this guild. Guilds can be called "Enthusia" or "1", which would match everything. */
+const wordCharacter = char => /[\p{L}\p{N}_]/u.test(char ?? '');
 function mentionsGuild(text, name) {
   for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + 1)) {
     const before = text.slice(Math.max(0, at - 2), at);
     const end = at + name.length;
-    if (!/[\p{L}\p{N}_]$/u.test(before) && !/^[\p{L}\p{N}_]/u.test(text.slice(end, end + 2))) return true;
+    if (!wordCharacter([...before].pop()) && !wordCharacter([...text.slice(end, end + 2)][0])) return true;
   }
   return false;
 }

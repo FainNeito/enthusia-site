@@ -3,7 +3,7 @@ Same feeds as before: competitions, event schedule, event results, KOTH matches,
 import { nextKothSlots, kothEntries } from './koth-calendar.js';
 import { api, el } from './community-dom.js';
 import { act, head, icon } from './page-kit.js';
-const $ = name => document.querySelector('[data-ec-' + name + ']'), still = matchMedia('(prefers-reduced-motion:reduce)');
+const element = name => document.querySelector('[data-ec-' + name + ']'), still = matchMedia('(prefers-reduced-motion:reduce)');
 const PERIODS = { upcoming: 'Upcoming', active: 'Active', past: 'Past' };
 const STAGES = { UPCOMING: ['upcoming', 'Entries open', 'submissionsOpenAt'], SUBMISSIONS_OPEN: ['active', 'Entries close', 'submissionsCloseAt'], REVIEW: ['active', 'Review closes', 'reviewCloseAt'], VOTING: ['active', 'Voting closes', 'votingCloseAt'], JUDGING: ['active', 'Judging closes', 'judgingCloseAt'], RESULTS_READY: ['active', 'Results pending', 'resultsPublishedAt'], COMPLETED: ['past', 'Completed', 'resultsPublishedAt'], ARCHIVED: ['past', 'Archived', 'resultsPublishedAt'] };
 const LOOKS = [[/koth|king of the hill|blitz/i, 'golden_helmet', 'slide-23'], [/end of the world/i, 'end_crystal', 'slide-09'], [/end/i, 'dragon_egg', 'slide-03'], [/pvp|tournament|duel/i, 'diamond_sword', 'duel-arena'], [/media|video/i, 'spyglass', 'slide-01'], [/mapart/i, 'filled_map', 'slide-21'], [/build/i, 'bricks', 'slide-12']];
@@ -27,20 +27,20 @@ const live = () => koth.find(row => row.period === 'active' && Date.now() - row.
 /* ---- the stage ---- */
 function stage() {
   const now = live(), soon = now ?? [...nextKothSlots(new Date()), ...entries.filter(row => row.period === 'upcoming' && row.date > new Date())].sort((a, b) => a.date - b.date)[0];
-  next = soon; $('stage').hidden = !soon; if (!soon) return;
+  next = soon; element('stage').hidden = !soon; if (!soon) return;
   const [, pic, bg] = look(soon.title), back = el('i'), [name, place] = soon.title.split(' · '), after = slots(soon.date.valueOf(), new Date(soon.date.valueOf() + 80 * HOUR)).slice(0, 3); back.style.backgroundImage = shot(bg);
   const last = koth.find(row => row.period === 'past');
   const eventHeader = () => (el('div', { class: 'ec-next' }, [
     el('span', { class: 'tag ' + (now ? 'tag-red' : 'tag-gold'), text: now ? 'Live now' : 'Next event' }), el('h2', {}, [icon(pic), name]), el('p', { text: [place, now ? 'Started ' + clock(soon.date) : soon.timed ? long(soon.date) + ' at ' + clock(soon.date) : long(soon.date)].filter(Boolean).join(' · ') }),
     now ? el('p', { class: 'ec-go', text: 'The hill is open. Get in there!' }) : el('div', { class: 'ec-count', role: 'timer', 'aria-label': 'Time until it starts' }, ['Days', 'Hours', 'Minutes', 'Seconds'].map(unit => el('span', {}, [el('b', { 'data-ec-unit': unit, text: '0' }), unit]))),
   el('div', { class: 'ec-acts' }, [now ? null : act('btn btn-gold', 'Add to calendar', save), act('btn btn-dark', 'How it works', () => guide(/koth|king|blitz/i.test(soon.title) ? 'king-of-the-hill' : null, true))].filter(Boolean))]));
-  $('stage').replaceChildren(...[el('div', { class: 'mh-shot', 'aria-hidden': 'true' }, [back]), eventHeader(),
+  element('stage').replaceChildren(...[el('div', { class: 'mh-shot', 'aria-hidden': 'true' }, [back]), eventHeader(),
   !now && after.length ? el('div', { class: 'ec-after' }, [el('b', { text: 'After that' }), el('ul', { role: 'list' }, after.map(row => el('li', {}, [el('span', { text: row.title.split(' · ')[0] }), el('span', { text: (same(row.date, new Date()) ? 'Today' : same(row.date, midnight(new Date(), 1)) ? 'Tomorrow' : row.date.toLocaleDateString(undefined, { weekday: 'long' })) + ', ' + clock(row.date) })]))), el('p', { text: 'Shown in your own time. Check /koth schedule in-game for changes.' }), last ? el('p', { text: ['Latest match', last.label, last.summary].filter(Boolean).join(' · ') }) : null].filter(Boolean)) : null].filter(Boolean));
   tick();
 }
 function tick() {
   if (!next || live()) return; const left = Math.max(0, next.date - Date.now()), s = Math.floor(left / 1000), parts = { Days: Math.floor(s / 86400), Hours: Math.floor(s / 3600) % 24, Minutes: Math.floor(s / 60) % 60, Seconds: s % 60 };
-  for (const node of $('stage').querySelectorAll('[data-ec-unit]')) { const n = String(parts[node.dataset.ecUnit]).padStart(node.dataset.ecUnit === 'Days' ? 1 : 2, '0'); if (node.textContent !== n) node.textContent = n; if (node.dataset.ecUnit === 'Days') node.parentElement.hidden = !parts.Days; }
+  for (const node of element('stage').querySelectorAll('[data-ec-unit]')) { const n = String(parts[node.dataset.ecUnit]).padStart(node.dataset.ecUnit === 'Days' ? 1 : 2, '0'); if (node.textContent !== n) node.textContent = n; if (node.dataset.ecUnit === 'Days') node.parentElement.hidden = !parts.Days; }
   if (!left) { stage(); draw(); }
 }
 /* A calendar file with a 10 minute reminder; works with phone and desktop calendars. */
@@ -51,12 +51,12 @@ function save() {
 
 /* ---- the month ---- */
 function days() {
-  const grid = $('days'), now = new Date(), rows = [...entries, ...koth]; $('month').textContent = month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  const grid = element('days'), now = new Date(), rows = [...entries, ...koth]; element('month').textContent = month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
   grid.replaceChildren(...['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map(text => el('span', { text })), ...Array.from({ length: month.getDay() }, () => el('span')));
   const count = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
   for (let n = 1; n <= count; n++) {
     const d = new Date(month.getFullYear(), month.getMonth(), n), here = rows.filter(row => row.date && same(row.date, d)), open = here.length || d >= midnight(now);
-    const node = open ? act('ec-day', String(n), () => { picked = picked && same(picked, d) ? null : d; draw(); grid.querySelector('[data-n="' + n + '"]')?.focus({ preventScroll: true }); if (innerWidth <= 960) $('title').scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' }); }) : el('span', { class: 'ec-day', text: String(n) });
+    const node = open ? act('ec-day', String(n), () => { picked = picked && same(picked, d) ? null : d; draw(); grid.querySelector('[data-n="' + n + '"]')?.focus({ preventScroll: true }); if (innerWidth <= 960) element('title').scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' }); }) : el('span', { class: 'ec-day', text: String(n) });
     function markDay() {
       node.dataset.n = n; if (same(d, now)) node.setAttribute('aria-current', 'date'); if (here.length) node.classList.add(here.some(row => row.period !== 'past') ? 'on' : 'won');
       if (open) { node.setAttribute('aria-pressed', String(Boolean(picked && same(picked, d)))); node.setAttribute('aria-label', short(d) + (here.length ? ' · ' + here.map(row => row.title).join(', ') : '')); } grid.append(node);
@@ -86,19 +86,19 @@ const all = () => entries.concat(koth.filter(row => row.period !== 'active' || r
 const of = key => { const rows = all().filter(row => row.period === key); if (key === 'upcoming') rows.push(...nextKothSlots(new Date())); return rows.sort((a, b) => !a.date || !b.date ? Number(!!b.date) - Number(!!a.date) : key === 'past' ? b.date - a.date : a.date - b.date); };
 function draw() {
   const rows = picked ? [...all().filter(row => row.date && same(row.date, picked)), ...slots(Math.max(Date.now(), picked.valueOf() - 1), midnight(picked, 1))].sort((a, b) => a.date - b.date) : of(period);
-  $('tabs').replaceChildren(...Object.entries(PERIODS).map(([key, text]) => { const node = act('chip', text + ' ' + of(key).length, () => { period = key; picked = null; const url = new URL(location.href); url.searchParams.set('status', key); url.hash = ''; history.replaceState(null, '', url); const first = of(key).find(row => row.date)?.date ?? new Date(); month = new Date(first.getFullYear(), first.getMonth(), 1); draw(); $('tabs').querySelector('[aria-pressed=true]').focus(); }); node.setAttribute('aria-pressed', String(!picked && key === period)); return node; }));
-  $('title').textContent = picked ? long(picked) : PERIODS[period]; $('list').replaceChildren(...rows.map((row, i) => entry(picked && row.id?.startsWith('winterfell') ? { ...row, id: row.id + '-' + i } : row))); const text = notes(rows.length); $('note').hidden = !text; $('note').textContent = text; days();
+  element('tabs').replaceChildren(...Object.entries(PERIODS).map(([key, text]) => { const node = act('chip', text + ' ' + of(key).length, () => { period = key; picked = null; const url = new URL(location.href); url.searchParams.set('status', key); url.hash = ''; history.replaceState(null, '', url); const first = of(key).find(row => row.date)?.date ?? new Date(); month = new Date(first.getFullYear(), first.getMonth(), 1); draw(); element('tabs').querySelector('[aria-pressed=true]').focus(); }); node.setAttribute('aria-pressed', String(!picked && key === period)); return node; }));
+  element('title').textContent = picked ? long(picked) : PERIODS[period]; element('list').replaceChildren(...rows.map((row, i) => entry(picked && row.id?.startsWith('winterfell') ? { ...row, id: row.id + '-' + i } : row))); const text = notes(rows.length); element('note').hidden = !text; element('note').textContent = text; days();
 }
-for (const [name, step] of [['prev', -1], ['next', 1]]) $(name).addEventListener('click', () => { month.setMonth(month.getMonth() + step); days(); });
+for (const [name, step] of [['prev', -1], ['next', 1]]) element(name).addEventListener('click', () => { month.setMonth(month.getMonth() + step); days(); });
 
 /* ---- the guides: written in the page, opened one at a time ---- */
 const cards = [...document.querySelectorAll('.ec-guide')];
 function guide(id, jump) {
   for (const card of cards) { const on = card.id === id; card.classList.toggle('open', on); card.querySelector('button')?.setAttribute('aria-expanded', String(on)); }
-  if (jump) (document.getElementById(id) ?? $('guides')).scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' });
+  if (jump) (document.getElementById(id) ?? element('guides')).scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' });
 }
 for (const card of cards) { const title = card.querySelector('h3'), button = act('', title.textContent, () => guide(card.classList.contains('open') ? null : card.id)); button.prepend(icon(card.dataset.icon)); title.replaceChildren(button); }
-$('guides').classList.add('ready'); const follow = () => { const id = location.hash.slice(1); if (cards.some(card => card.id === id)) guide(id, true); else document.getElementById(id)?.focus(); }; window.addEventListener('hashchange', follow); guide(null);
+element('guides').classList.add('ready'); const follow = () => { const id = location.hash.slice(1); if (cards.some(card => card.id === id)) guide(id, true); else document.getElementById(id)?.focus(); }; window.addEventListener('hashchange', follow); guide(null);
 
 /* ---- feeds ---- */
 async function json(path) { const answer = await fetch(path); if (!answer.ok) throw new Error('Feed unavailable'); return answer.json(); }

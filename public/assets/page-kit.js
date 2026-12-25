@@ -32,3 +32,8 @@ export const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI'];
 export const tier = guild => Number.isInteger(guild?.prestige) && guild.prestige > 0 ? Math.min(guild.prestige, 6) : 0;
 export const fullLevel = guild => tier(guild) && guild.level <= 100 ? guild.prestige * 100 + guild.level : guild.level ?? 0;
 export const badge = (n, name = true) => n ? el('span', { class: 'pr', title: 'Prestige ' + ROMAN[n] }, [el('img', { class: 'px', src: new URL('./prestige/badge-' + n + '.png', import.meta.url).href, alt: name ? '' : 'Prestige ' + ROMAN[n], width: 32, height: 32 }), name ? el('span', { text: 'Prestige ' + ROMAN[n] }) : null].filter(Boolean)) : null;
+
+export function randomEntry(entries) {
+  const [sample] = crypto.getRandomValues(new Uint32Array(1));
+  return entries[Math.floor(sample / (2 ** 32) * entries.length)];
+}

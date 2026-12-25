@@ -14,6 +14,16 @@
 /* global skinview3d */
 (function () {
   "use strict";
+  // Batch random samples so a frame never needs a separate call per particle.
+  const samples = new Uint32Array(256);
+  let remaining = 0;
+  function motionSample() {
+    if (!remaining) {
+      crypto.getRandomValues(samples);
+      remaining = samples.length;
+    }
+    return samples[--remaining] / (2 ** 32);
+  }
   var LIB = new URL("./skinview3d.js", document.currentScript.src).href;
   if (document.documentElement.getAttribute("data-motion") === "off") return;
   var PLAIN = new URL("./default-skin.png", document.currentScript.src).href;
@@ -77,8 +87,8 @@
   function sparks(model) {
     var pen = model.pen, unit = model.canvas.width / (32 * FRAME), mid = model.canvas.width / 2, list = model.sparks;
     if (!model.glow || calm) return;
-    const shouldSpawn = () => (Math.random() < (model.showing ? 0.55 : 0.1) && list.length < 40);
-    if (shouldSpawn()) list.push({ x: (Math.random() - 0.5) * 22, y: 15, v: 7 + Math.random() * 12, life: 1, size: Math.random() < 0.3 ? 1.6 : 0.9 });
+    const shouldSpawn = () => (motionSample() < (model.showing ? 0.55 : 0.1) && list.length < 40);
+    if (shouldSpawn()) list.push({ x: (motionSample() - 0.5) * 22, y: 15, v: 7 + motionSample() * 12, life: 1, size: motionSample() < 0.3 ? 1.6 : 0.9 });
     pen.fillStyle = model.glow;
     for (var i = list.length; i--;) {
       var s = list[i]; s.y -= s.v * model.dt; s.life -= model.dt * 0.55;
@@ -162,10 +172,10 @@
     openStudio();
     const p=new skinview3d.PlayerObject(),art=sword?itemArt(sword):null,offArt=gear.off?itemArt(gear.off):null;let room=0,follow={},was=null,wasAt,step=null,goal={},blade={},hand=null,ghosts=[],lastSpin=0,off=null,plinthMesh=null,T3=null,tip=null,aimL=null,aimR=null,stand=null;
     p.visible=false;p.cape.visible=false;p.elytra.visible=false;p.ears.visible=false;p.rotation.order='YXZ';studio.viewer.playerWrapper.add(p);
-    let act='idle',t0=0,T=Math.random()*3,sw=9,jp=9,alt=0,want=sword,ready=false,look=[0,0],vy=0,ly=0,lry=0;
-    const SHOW=/^(twirl|toss|point|raise|wheel|float|flourish)$/,cur={},vel={},rnd=(a,b)=>a+Math.random()*(b-a),life={gx:0,gy:0,gt:1.2,side:Math.random()<0.5?1:-1,st:3};
+    let act='idle',t0=0,T=motionSample()*3,sw=9,jp=9,alt=0,want=sword,ready=false,look=[0,0],vy=0,ly=0,lry=0;
+    const SHOW=/^(twirl|toss|point|raise|wheel|float|flourish)$/,cur={},vel={},rnd=(a,b)=>a+motionSample()*(b-a),life={gx:0,gy:0,gt:1.2,side:motionSample()<0.5?1:-1,st:3};
     const lively=dt=>{ // where to look, which hip to rest on
-      if((life.gt-=dt)<0){const back=Math.random()<0.45;life.gx=back?0:rnd(-0.5,0.5);life.gy=back?0:rnd(-0.1,0.16);life.gt=rnd(0.9,2.8)}
+      if((life.gt-=dt)<0){const back=motionSample()<0.45;life.gx=back?0:rnd(-0.5,0.5);life.gy=back?0:rnd(-0.1,0.16);life.gt=rnd(0.9,2.8)}
     if((life.st-=dt)<0){life.side*=-1;life.st=rnd(3.2,5.5)}};
     const pose=(a,t)=>{const s=Math.sin,q=Math.cos,ab=Math.abs,P=Math.PI,br=s(T*1.9),it=want?-0.3:0,L=life,sd=L.side,b={tx:0.015+br*0.014,ty:sd*0.05,tz:-sd*0.045,px:sd*0.75,py:-0.12,pz:0,hx:L.gy-br*0.012,hy:L.gx,hz:sd*0.05-L.gx*0.08,rax:it+br*0.03-sd*0.05,raz:-0.09-br*0.018,lax:-br*0.03+sd*0.05,laz:0.09+br*0.018,rlx:sd>0?-0.1:0.04,rlz:-0.03,llx:sd>0?0.04:-0.1,llz:0.03,y:0,x:0,ry:0.38,bx:0,bz:0,cr:0,ay:0,hp:0,rly:0,rlf:0,lly:0,llf:0,gr:0,gl:0,st:0,cs:0,cy:0,cw:0};
       const pulse=(u,c,w)=>Math.max(0,1-((u-c)/w)**2),air=(f,h)=>{const u=f%1,g=u<0.2?0:(u-0.2)/0.8,v=1-2*g;return u<0.2?{y:0,py:-1.7*s(u/0.2*Math.PI),tx:0.2,rax:0.35+it,lax:0.35,raz:-0.12,laz:0.12,hx:-0.12}:{y:4*h*g*(1-g),py:0.2,tx:-0.05+0.1*g,rax:it-0.55*v-0.15,lax:-0.55*v-0.15,raz:-0.2-0.18*g,laz:0.2+0.18*g,rlx:-0.32+0.2*g,llx:0.28-0.15*g,hx:-0.08+0.18*g}};
@@ -319,9 +329,21 @@
       const{Mat,V,Q}=T3,S=p.skin,lim=(v,a,b)=>Math.max(a,Math.min(b,v)),rz=a=>new Q().setFromAxisAngle(new V(0,0,1),a),rx=a=>new Q().setFromAxisAngle(new V(1,0,0),a),ry=a=>new Q().setFromAxisAngle(new V(0,1,0),a);
       function reachWeapon() {
         // where a weapon stands when nobody is swinging it; the ground is at -24
-        const up=c.y-0,places={plant:()=>[new V(0,-16.3-up,6.1),rz(-2.356),0.78],lean:()=>[new V(0,-16.9-up,11.4),rx(-0.12).multiply(rz(-2.356)),0.78],cane:()=>[new V(-7.5,-16.3-up,5.5),rz(-2.356),0.78],floor:()=>[new V(-10.5,-23.5-up,5),ry(0.5).multiply(rx(-1.5708)),0.85],orbit:()=>{const u=T-t0,a=2.6*(u-0.8*(1-Math.exp(-u/0.8)))+3.8;return[new V(Math.sin(a)*13,-7+Math.sin(T*2)*1.2,Math.cos(a)*13),ry(a*2).multiply(rz(-2.356)),0.85]}};
-        const restingPlace=places[aim.at];
-        if(aim.at && Object.hasOwn(places,aim.at))stand=[...restingPlace(),aim.at];
+        function restingPlace(at, up) {
+          switch(at) {
+            case 'plant': return [new V(0,-16.3-up,6.1),rz(-2.356),0.78];
+            case 'lean': return [new V(0,-16.9-up,11.4),rx(-0.12).multiply(rz(-2.356)),0.78];
+            case 'cane': return [new V(-7.5,-16.3-up,5.5),rz(-2.356),0.78];
+            case 'floor': return [new V(-10.5,-23.5-up,5),ry(0.5).multiply(rx(-1.5708)),0.85];
+            case 'orbit': {
+              const u=T-t0, a=2.6*(u-0.8*(1-Math.exp(-u/0.8)))+3.8;
+              return [new V(Math.sin(a)*13,-7+Math.sin(T*2)*1.2,Math.cos(a)*13),ry(a*2).multiply(rz(-2.356)),0.85];
+            }
+            default: return null;
+          }
+        }
+        const restPosition = restingPlace(aim.at, c.y);
+        if (restPosition) stand = [...restPosition, aim.at];
         const grip=n=>stand?new V(n,n,0).multiplyScalar(stand[2]).applyQuaternion(stand[1]).add(stand[0]):null,torso=v=>{const o=v[1]>14?S.head:S.body,w=v[1]>14?new V(v[0],v[1]-12,v[2]):new V(v[0],v[1]-6,v[2]);return w.applyQuaternion(o.quaternion).add(o.position)};
         // reach: a stiff arm points at the spot and slides a little in its socket until the hand is there
         const reach=(arm,to,k)=>{if(!to||k<=0.0002)return;const d=to.clone().sub(arm.position),far=d.length();d.normalize();arm.quaternion.slerp(new Q().setFromUnitVectors(new V(0,-1,0),d),k);arm.position.addScaledVector(d,lim(far-9.2,-3,2.5)*k)};
@@ -379,12 +401,12 @@
     let chain=0,base='idle',rest=rnd(0.8,6),hold=0,past='';
     const model={player:p,sparks:[],glow:'',canvas:canvas,pen:canvas.getContext('2d'),tall:0,busy:false,step(dt){
         function readyForMoment(){return moments.length&&act===base&&(rest-=dt)<0}
-        function advanceMoment(){if((hold-=dt)<0){const more=SHOW.test(act)&&chain<2&&Math.random()<0.5?moments.filter(m=>m!==act&&SHOW.test(m)):[];
-        if(more.length){chain++;past=act=more[Math.random()*more.length|0];t0=T;hold=MOMENTS[act]}else{chain=0;model.busy=false;act=base;t0=T;rest=rnd(3.5,8)}}}
+        function advanceMoment(){if((hold-=dt)<0){const more=SHOW.test(act)&&chain<2&&motionSample()<0.5?moments.filter(m=>m!==act&&SHOW.test(m)):[];
+        if(more.length){chain++;past=act=more[motionSample()*more.length|0];t0=T;hold=MOMENTS[act]}else{chain=0;model.busy=false;act=base;t0=T;rest=rnd(3.5,8)}}}
         if(model.busy)advanceMoment();
         else if(readyForMoment()){
           let others=0;active.forEach(m=>{if(m.busy)others++});
-          const other=moments.filter(m=>m!==past),next=other.length?other:moments,m=next[Math.random()*next.length|0];
+          const other=moments.filter(m=>m!==past),next=other.length?other:moments,m=next[motionSample()*next.length|0];
           if(others>=3)rest=rnd(0.5,2);
           else{past=m;if(m==='swing'){sw=0;alt^=1;rest=rnd(3.5,8)}else if(m==='jump'){jp=0;rest=rnd(3.5,8)}else{model.busy=true;act=m;t0=T;hold=MOMENTS[m]}}
         }
@@ -404,7 +426,7 @@
         swing(){sw=0;alt^=1},
         jump(){jp=0},
         glow(colour){model.glow=colour},
-        show(){const able=moments.filter(m=>MOMENTS[m]),fresh=able.filter(m=>m!==past),list=fresh.length?fresh:able;if(!list.length){jp=0;return}const m=list[Math.random()*list.length|0];past=m;model.busy=true;act=m;t0=T;hold=MOMENTS[m]},
+        show(){const able=moments.filter(m=>MOMENTS[m]),fresh=able.filter(m=>m!==past),list=fresh.length?fresh:able;if(!list.length){jp=0;return}const m=list[motionSample()*list.length|0];past=m;model.busy=true;act=m;t0=T;hold=MOMENTS[m]},
         turn(){return p.rotation.y},
         auto(on){model.auto=on},
         probe(a,dt){if(a){act=a;t0=T}model.auto?model.step(dt):upd(dt);const S=p.skin,V=T3.V,e=(o,x,y,z)=>new V(x,y,z).applyQuaternion(o.quaternion).add(o.position).toArray();return{hand:e(S.rightArm,-1,-10,0),left:e(S.leftArm,1,-10,0),head:e(S.head,0,4,4),foot:e(S.rightLeg,0,-12,0),tip:tip.toArray(),cs:cur.cs,body:[p.position.x,p.position.y,p.rotation.y*10],act}},

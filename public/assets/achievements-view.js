@@ -1,3 +1,4 @@
+import { randomEntry } from './page-kit.js';
 /* Achievements: every goal in one searchable wall, a player's own progress, and the tags they unlock.
 Definitions come from achievements.json, exported from the server's own plugins; new ones in the live feed join them. */
 import { api, el } from './community-dom.js';
@@ -5,7 +6,7 @@ import { icon, body, number } from './page-kit.js';
 import { rankTag } from './rank-tag.js';
 import { one, every, none, press, chips, show } from './more-kit.js';
 const GROUPS = [['Playtime', 'clock'], ['Mining', 'diamond_pickaxe'], ['Combat', 'netherite_sword'], ['Duels', 'iron_sword'], ['Deaths', 'skeleton_skull'], ['Economy', 'raw_gold'], ['Exploring', 'compass'], ['Guild', 'white_banner'], ['Prestige', 'nether_star'], ['Voting', 'emerald'], ['Holidays', 'jack_o_lantern'], ['Cosmetics', 'blaze_rod'], ['Misc', 'name_tag'], ['Minecraft', 'grass_block']];
-const KEY = 'enthusia-name', UNIT = { minutes: v => number(Math.floor(v / 60)) + 'h', kills: number, deaths: number, balance: number };
+const KEY = 'enthusia-name', UNIT = new Map([['minutes', v => number(Math.floor(v / 60)) + 'h'], ['kills', number], ['deaths', number], ['balance', number]]);
 const [data, feed] = await Promise.all([fetch(new URL('./achievements.json', import.meta.url)).then(r => r.json()), api('achievements').catch(() => ({ items: [] }))]);
 const items = data.items, tags = new Map(data.tags.map(tag => [tag.id, tag]));
 for (const item of feed.items ?? []) {
@@ -21,7 +22,7 @@ function state(item) {
   if (!mine) return null;
   if (item.k) return mine.keys ? { done: mine.keys.has(item.k) } : null;
   if (!item.q || mine[item.q[0]] == null) return null;
-  const [what, goal] = item.q, have = mine[what], format = UNIT[what]; if (typeof format !== 'function' || !Object.hasOwn(UNIT, what)) return null; return { done: have >= goal, part: Math.min(1, have / goal), text: format(have) + ' / ' + format(goal) };
+  const [what, goal] = item.q, have = mine[what], format = UNIT.get(what); if (!format) return null; return { done: have >= goal, part: Math.min(1, have / goal), text: format(have) + ' / ' + format(goal) };
 }
 function tile(item) {
   const completionRate = () => (item.k && players ? 100 * item.c / players : null);
@@ -72,7 +73,7 @@ function wear(tag) {
   press([...one('wall').children], [...one('wall').children].find(node => node.dataset.id === tag.id));
 }
 one('wall').replaceChildren(...data.tags.map(tag => { const pick = el('button', { type: 'button', 'data-id': tag.id }, [drawTag(tag)]); pick.addEventListener('click', () => { wear(tag); show(one('stage')); }); return pick; }));
-one('dice').addEventListener('click', () => { const rest = data.tags.filter(tag => tag !== tagNow); wear(rest[Math.floor(Math.random() * rest.length)]); });
+one('dice').addEventListener('click', () => { const rest = data.tags.filter(tag => tag !== tagNow); wear(randomEntry(rest)); });
 one('all-tags').addEventListener('click', event => { const open = one('wall').classList.toggle('open'); event.currentTarget.textContent = open ? 'Show fewer tags' : 'Show all ' + tags.size + ' tags'; event.currentTarget.setAttribute('aria-expanded', String(open)); });
 one('all-tags').textContent = 'Show all ' + tags.size + ' tags';
 /* Ranks and roles that staff or the store hand out. */

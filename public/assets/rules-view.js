@@ -1,7 +1,7 @@
 /* Rules: search, one section open at a time, and a mod checker. The page works without this script; nothing here changes a rule's words. */
 import { el } from './community-dom.js';
 import { act, icon } from './page-kit.js';
-const $ = id => document.getElementById(id), sections = [...document.querySelectorAll('.rl-sec')], rules = [...document.querySelectorAll('.rl-rule')], find = $('rl-find'), mod = $('rl-mod');
+const element = id => document.getElementById(id), sections = [...document.querySelectorAll('.rl-sec')], rules = [...document.querySelectorAll('.rl-rule')], find = element('rl-find'), mod = element('rl-mod');
 for (const spot of document.querySelectorAll('[data-icon]')) spot.replaceWith(icon(spot.dataset.icon));
 const plain = text => text.toLowerCase().replace(/[\u2018\u2019]/g, "'");
 
@@ -20,7 +20,7 @@ function search() {
   }
   updateSections();
   const searchSummary = () => (!words.length ? 'Or open a section below.' : total ? total + (total === 1 ? ' rule' : ' rules') + ' found.' : 'No rule uses those words. If you are unsure, open a ticket.');
-  $('rl-count').textContent = searchSummary();
+  element('rl-count').textContent = searchSummary();
 }
 find.addEventListener('input', search);
 
@@ -49,16 +49,16 @@ const LIST = [...'Sodium,OptiFine,Lithium,FerriteCore,ImmediatelyFast,Entity Cul
   ['X-Ray', NO, '8-1', 'X-Ray', 'xray'], ['ESP', NO, '8-1', 'ESP', 'wallhack'], ['Tracers', NO, '8-1', 'tracers', ''], ['Cave or ore finder', NO, '8-1', 'ore finders', ''], ['Player finder', NO, '8-1', 'player finders', ''], ['Entity radar', NO, '8-1', 'entity radar', ''], ['Freecam', NO, '8-1', 'Freecam', 'free cam'], ['Hacked client', NO, '8-1', 'hacked clients', 'hacks cheats cheat client'],
 ['Baritone', NO, '8-2', 'Baritone', 'pathfinding auto walk'], ['Inventory sorter', NO, '8-2', 'sorting', 'sort'], ['Easy Place', NO, '8-3', 'Easy Place', ''], ['Printer Mode', NO, '8-3', 'Printer Mode', 'litematica printer schematic printer']];
 const sentences = rule => [...rule.querySelectorAll('p')].flatMap(p => p.textContent.match(/[^.]+\./g) ?? []).map(text => text.trim());
-const known = LIST.map(([name, answer, rule, words, also]) => { const at = $('rule-' + rule); return { name, answer, rule, also, why: at ? sentences(at).filter(text => plain(text).includes(plain(words))) : [] }; }).filter(entry => entry.why.length);
+const known = LIST.map(([name, answer, rule, words, also]) => { const at = element('rule-' + rule); return { name, answer, rule, also, why: at ? sentences(at).filter(text => plain(text).includes(plain(words))) : [] }; }).filter(entry => entry.why.length);
 const squash = text => plain(text).replace(/[^a-z0-9]/g, '');
 function check() {
-  const typed = squash(mod.value); for (const chip of $('rl-try').children) chip.setAttribute('aria-pressed', String(squash(chip.textContent) === typed));
-  if (typed.length < 2) { $('rl-answer').replaceChildren(); return; }
+  const typed = squash(mod.value); for (const chip of element('rl-try').children) chip.setAttribute('aria-pressed', String(squash(chip.textContent) === typed));
+  if (typed.length < 2) { element('rl-answer').replaceChildren(); return; }
   const rank = entry => { const name = squash(entry.name); return name === typed ? 0 : name.startsWith(typed) ? 1 : name.includes(typed) || typed.includes(name) ? 2 : squash(entry.also).includes(typed) ? 3 : 9; };
   const hits = known.map(entry => [rank(entry), entry]).filter(([n]) => n < 9).sort((a, b) => a[0] - b[0]), exact = hits.filter(([n]) => n === 0), shown = (exact.length ? exact : hits).slice(0, 4).map(([, entry]) => entry);
   const card = (name, [text, tone], why, rule) => el('div', { class: 'rl-hit' }, [el('p', { class: 'rl-hithead' }, [el('b', { text: name }), el('span', { class: 'tag ' + tone, text })]), el('p', { text: why }), el('a', { href: '#rule-' + rule, text: 'Read rule ' + rule.replace('-', '.') })]);
-  $('rl-answer').replaceChildren(...(shown.length ? shown.map(entry => card(entry.name, entry.answer, entry.answer === YES ? 'Named as an allowed example.' : (entry.rule === '6-5' ? sentences($('rule-6-5')) : entry.why).slice(0, 2).join(' '), entry.rule)) : [card(mod.value.trim(), ['Not listed', 'tag-plain'], 'Ask staff before using it if it gives information or automation that normal players do not have.', '8-5')]));
+  element('rl-answer').replaceChildren(...(shown.length ? shown.map(entry => card(entry.name, entry.answer, entry.answer === YES ? 'Named as an allowed example.' : (entry.rule === '6-5' ? sentences(element('rule-6-5')) : entry.why).slice(0, 2).join(' '), entry.rule)) : [card(mod.value.trim(), ['Not listed', 'tag-plain'], 'Ask staff before using it if it gives information or automation that normal players do not have.', '8-5')]));
 }
 mod.addEventListener('input', check);
-$('rl-try').append(...['Minimap', 'Litematica', 'Autoclicker', 'Freecam', 'Macros'].filter(name => known.some(entry => entry.name === name)).map(name => act('chip', name, () => { mod.value = squash(mod.value) === squash(name) ? '' : name; check(); })));
+element('rl-try').append(...['Minimap', 'Litematica', 'Autoclicker', 'Freecam', 'Macros'].filter(name => known.some(entry => entry.name === name)).map(name => act('chip', name, () => { mod.value = squash(mod.value) === squash(name) ? '' : name; check(); })));
 follow();

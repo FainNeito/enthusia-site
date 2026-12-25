@@ -10,7 +10,7 @@ const LOOK = {
 };
 const PAGE = 10, $ = name => document.querySelector('[data-l-' + name + ']');
 const time = minutes => minutes < 60 ? minutes + 'm' : Math.floor(minutes / 60) + 'h ' + minutes % 60 + 'm';
-const amount = value => { const spent = /^([\d,]+)h(?:\s+(\d+)m)?$/.exec(value); return spent ? Number(spent[1].replace(/,/g, '')) * 60 + Number(spent[2] ?? 0) : Number.parseFloat(value.replace(/[^\d.]/g, '')); };
+const amount = value => { const spent = /^([\d,]+)h(?: (\d+)m)?$/.exec(value.replace(/\s+/g, ' ')); return spent ? Number(spent[1].replace(/,/g, '')) * 60 + Number(spent[2] ?? 0) : Number.parseFloat(value.replace(/[^\d.]/g, '')); };
 const profile = entry => (entry.isGuild ? 'guilds.html#' : 'players.html#') + encodeURIComponent(entry.profileKey);
 const boards = (window.ENTHUSIA?.leaderboards?.active ?? []).map(board => ({ ...board, look: LOOK[board.id] ?? { key: board.id, icon: 'item/nether_star', shot: 'slide-01' }, entries: null, failed: false }));
 let open = boards[0], limit = PAGE, marked = null;

@@ -75,7 +75,7 @@ async function start(){
     else {
       const [current,weeklyAward,weeklyHall]=await Promise.all([
         api('insights'),
-        optionalMarketFeed('mi-winner','stall-week'),optionalMarketFeed('mi-hall','stall-hall')
+        optionalMarketFeed(document.getElementById('mi-strip') ? 'mi-strip' : 'mi-winner','stall-week'),optionalMarketFeed('mi-hall','stall-hall')
       ]);
       model=marketHistoryModel(current,{
         cards:weeklyHall?.cards,
@@ -93,7 +93,7 @@ async function start(){
     }
     window.EnthusiaMarketDesignModel=model;
     model.guildBanner = guildBannerLookup();
-    const script=document.createElement('script');const view=new URL('./exact-view.js',import.meta.url);view.searchParams.set('v','refresh-sales');script.src=view.href;document.body.append(script);
+    const script=document.createElement('script');const view=new URL('./exact-view.js',import.meta.url);view.searchParams.set('v','home-sales');script.src=view.href;document.body.append(script);
   }catch(error){for(const id of ['mi-strip','mi-winner','mi-week','mi-rows','mi-detail'])document.getElementById(id)?.replaceChildren(el('p',{class:'mi-empty',role:'status',text:error.message}));}
 }
 start();

@@ -841,32 +841,89 @@
 
   /* ---------- home page strip ---------- */
 
-  function renderStrip() {
-    var el = $("mi-strip"), w = winners[0], lead = live[0];
-    if(!model.preview&&!model.coverageComplete){el.replaceChildren(h("a",{class:"btn btn-dark mi-strip-tile",href:"market.html",text:"Explore player shops. Sales insights have incomplete coverage."}));return;}
-    if(!w||!lead||!items.length){el.replaceChildren(h("a",{class:"btn btn-dark mi-strip-tile",href:"market.html",text:"Explore player shops. Sales insights await a server export."}));return;}
-    var up = window.EnthusiaMarketHistory.marketMovers(items,"up")[0];
-    var down = window.EnthusiaMarketHistory.marketMovers(items,"down")[0];
-    clear(el);
-    function tile(href, kick, kids) {
-      return h("a", { class: "btn btn-dark mi-strip-tile", href: href }, [h("span", { class: "mi-kick", text: kick })].concat(kids));
+  const stripOwners = new Map();
+  function stripOwner(id) {
+    if (!stripOwners.has(id)) {
+      const request = fetch("https://market-api.enthusia.info/v1/stalls/" + encodeURIComponent(id), {
+        redirect: "error", signal: AbortSignal.timeout(5000)
+      }).then(response => response.ok ? response.json() : null).catch(() => null);
+      stripOwners.set(id, request);
     }
-    el.appendChild(tile("market.html#stall-week", "STALL OF THE WEEK", [
-      h("span", { class: "mi-who" }, [head(w.name, 40, "sm"), h("span", { class: "mi-strip-big", text: displayName(w.name) })]),
-      h("span", { class: "mi-sub", text: gold(w.gold) + " raw gold last week" })
-    ]));
-    el.appendChild(tile("market.html#stall-week", "LEADING THIS WEEK", [
-      h("span", { class: "mi-who" }, [head(lead.name, 40, "sm"), h("span", { class: "mi-strip-big", text: displayName(lead.name) })]),
-      h("span", { class: "mi-sub", text: gold(lead.gold) + " raw gold so far" })
-    ]));
-    if(up)el.appendChild(tile("market.html#item=" + encodeURIComponent(up.name), "BIGGEST RISER", [
-      h("span", { class: "mi-strip-big", text: up.name }),
-      h("span", {}, [change(up.d7), h("span", { class: "mi-sub", text: (model.preview?" this week · ":" over 30 days · ") + gold(up.price) + " raw gold" })])
-    ]));
-    if(down)el.appendChild(tile("market.html#item=" + encodeURIComponent(down.name), "BIGGEST FALLER", [
-      h("span", { class: "mi-strip-big", text: down.name }),
-      h("span", {}, [change(down.d7), h("span", { class: "mi-sub", text: (model.preview?" this week · ":" over 30 days · ") + gold(down.price) + " raw gold" })])
-    ]));
+    return stripOwners.get(id);
+  }
+
+  async function showStripOwner(who, row, week) {
+    if (model.preview || !/^stall\d+$/.test(row.name)) return;
+    const data = row.confirmed ? null : await stripOwner(row.name);
+    const card = window.EnthusiaMarketWeeklyCard({...row, week}, data?.stall);
+    if (!card.player || !card.ownerName) return;
+    const image = head(card.player, 40, "sm");
+    image.addEventListener("error", () => image.replaceWith(head(row.name, 40, "sm")), {once:true});
+    who.replaceChildren(image, h("span", {class:"mi-strip-big", text:card.ownerName}));
+    who.title = displayName(row.name);
+  }
+
+  function stripTile(href, label, children) {
+    return h("a", {class:"btn btn-dark mi-strip-tile", href}, [
+      h("span", {class:"mi-kick", text:label}), ...children
+    ]);
+  }
+
+  function stripStall(row, last) {
+    const who = h("span", {class:"mi-who"}, [
+      head(row.name, 40, "sm"), h("span", {class:"mi-strip-big", text:displayName(row.name)})
+    ]);
+    const week = last ? row.week : model.currentWeek;
+    showStripOwner(who, row, week);
+    const recorded = last && !model.preview && !row.confirmed;
+    const period = last ? " last week" : " so far";
+    return stripTile("market.html#stall-week", last ? (recorded ? "LAST WEEK’S LEADER" : "STALL OF THE WEEK") : "LEADING THIS WEEK", [
+      who, h("span", {class:"mi-sub", text:gold(row.gold) + " raw gold" + period})
+    ]);
+  }
+
+  function stripPrice(item, rising) {
+    const daily = moverField === "d1";
+    const period = daily ? " 24h" : model.preview ? " this week" : " 30d";
+    const price = daily ? item.price24h ?? item.price : item.price;
+    return stripTile("market.html#price=" + encodeURIComponent(item.name), rising ? "BIGGEST RISER" : "BIGGEST FALLER", [
+      h("span", {class:"mi-strip-big", text:item.name}),
+      h("span", {}, [change(item[moverField]), h("span", {class:"mi-sub", text:period + " · " + gold(price) + " raw gold"})])
+    ]);
+  }
+
+  function lastStripStall(history) {
+    if (model.preview) return history.previousMarketWinner(model);
+    const award = model.weeklyAward;
+    if (award?.coverageComplete && award.week === history.marketWeekKey(model.currentWeek, -1)) {
+      return award.winner && {...award.winner, week:award.week, confirmed:true};
+    }
+    return history.previousMarketWinner(model);
+  }
+
+  function renderStrip() {
+    const history = window.EnthusiaMarketHistory;
+    const strip = $("mi-strip");
+    const last = lastStripStall(history);
+    const up = history.marketMovers(items, "up", moverField)[0];
+    const down = history.marketMovers(items, "down", moverField)[0];
+    const cards = [
+      last && stripStall(last, true),
+      live[0] && stripStall(live[0], false),
+      up && stripPrice(up, true),
+      down && stripPrice(down, false)
+    ].filter(Boolean);
+    if (!cards.length) cards.push(h("a", {class:"btn btn-dark mi-strip-tile", href:"market.html", text:"Browse player shops while sales data is unavailable."}));
+    strip.replaceChildren(...cards);
+    showStripNote(last);
+  }
+
+  function showStripNote(last) {
+    const note = $("mi-strip-note");
+    if (note && !model.preview && (last || live[0])) {
+      note.hidden = model.coverageComplete && (!last || last.confirmed);
+      note.textContent = "Rankings reflect recorded sales only." + (last && !last.confirmed ? " Last week’s winner is unconfirmed." : "");
+    }
   }
 
   function initMap() {

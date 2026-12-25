@@ -22,3 +22,5 @@
 .mi-strip-tile:only-child{grid-column:1/-1}
 @media(max-width:620px){.hm-wrap{padding:0 12px!important}}
 @media(max-width:620px){.mi-strip-tile .mi-who .mi-strip-big{font-size:15px;line-height:20px}.en .mi-strip-tile{padding:12px 10px}.mi-strip-tile .mi-who{gap:6px}.mi-strip-tile .mi-who img{width:32px;height:32px}}
+
+@media(max-width:620px){.mi-strip-tile .mi-kick{min-height:36px}.mi-strip-tile .hm-line{margin-top:auto}}

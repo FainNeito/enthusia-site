@@ -1,3 +1,4 @@
+import { moderationAllowsReview, staffReviewEnabled } from "../../../../../lib/competitions/moderation.js";
 import { authenticateRequest } from "../../../../../lib/auth.js";
 import {
   canManageCompetitions,
@@ -110,7 +111,7 @@ function approvalImageError(images, minImages) {
   if (images.length < minImages) {
     return { error: "submission_image_count_invalid", imageCount: images.length, minImages };
   }
-  return images.some((image) => image.moderationState !== "PASSED")
+  return images.some((image) => !moderationAllowsReview(image.moderationState))
     ? { error: "submission_image_moderation_incomplete" }
     : null;
 }
@@ -213,7 +214,11 @@ function moderationInput(input) {
   if (invalidOptionalReason(source.privateNote, privateNote)) {
     return { response: json({ error: "private_note_invalid" }, 400) };
   }
-  return { decision: { action, publicReason, privateNote } };
+  const expectedRevision = source.expectedRevision ?? null;
+  if (expectedRevision !== null && (!Number.isInteger(expectedRevision) || expectedRevision < 1)) {
+    return { response: json({ error: "invalid_submission_revision" }, 400) };
+  }
+  return { decision: { action, publicReason, privateNote, expectedRevision } };
 }
 
 function publicReasonRequired(action, publicReason) {
@@ -245,6 +250,7 @@ async function persistModerationDecision(context, resolved, decision) {
       competitionId,
       submissionId,
       previousStatus: submission.status,
+      expectedRevision: decision.expectedRevision,
       action: decision.action,
       publicReason: decision.publicReason,
       privateNote: decision.privateNote,
@@ -267,6 +273,14 @@ async function persistModerationDecision(context, resolved, decision) {
 async function updateSubmissionModeration(context, resolved, input) {
   const parsed = moderationInput(input);
   if (parsed.response) return parsed.response;
+  const { action, expectedRevision } = parsed.decision;
+  // Staff are the only check here, so they must approve exactly what they saw.
+  if (action === "APPROVE" && staffReviewEnabled(context.env) && expectedRevision === null) {
+    return json({ error: "expected_revision_required" }, 400);
+  }
+  if (expectedRevision !== null && expectedRevision !== resolved.submission.revision) {
+    return json({ error: "submission_revision_conflict" }, 409);
+  }
   const readiness = await approvalReadinessResponse(context, resolved, parsed.decision.action);
   if (readiness) return readiness;
   return persistModerationDecision(context, resolved, parsed.decision);

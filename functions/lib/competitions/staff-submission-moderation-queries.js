@@ -22,6 +22,23 @@ export const moderateSubmissionStatementSql2 = `
       WHERE changes() = 1
     `;
 
+// Runs after the approval in the same batch, so an image is only marked as
+// passed when this exact staff decision was recorded.
+export const approveReviewedImagesSql = `
+      UPDATE submission_images
+      SET moderation_state = 'PASSED'
+      WHERE submission_id = ?
+        AND removed_at IS NULL
+        AND moderation_state = 'REVIEW'
+        AND EXISTS (
+          SELECT 1
+          FROM competition_audit_events event
+          WHERE event.id = ?
+            AND event.submission_id = submission_images.submission_id
+            AND event.action = 'SUBMISSION_APPROVE'
+        )
+    `;
+
 const moderateOwnedSubmissionTemplate1Sql = `
       UPDATE submissions
       SET status = ?,
@@ -30,6 +47,7 @@ const moderateOwnedSubmissionTemplate1Sql = `
       WHERE id = ?
         AND competition_id = ?
         AND removed_at IS NULL
+        AND (? IS NULL OR revision = ?)
         AND status = ?
         AND status IN (__ENTHUSIA_SQL_PART_0__)
         AND EXISTS (
@@ -52,7 +70,7 @@ const moderateOwnedSubmissionTemplate1Sql = `
               FROM submission_images image
               WHERE image.submission_id = submissions.id
                 AND image.removed_at IS NULL
-                AND image.moderation_state <> 'PASSED'
+                AND image.moderation_state NOT IN ('PASSED','REVIEW')
             )
             AND (
               ? = 0

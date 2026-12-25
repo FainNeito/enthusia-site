@@ -1,5 +1,5 @@
 import { competitionsEnabled, hasCompetitionDatabase } from "../../../../lib/competitions/access.js";
-import { moderateText } from "../../../../lib/competitions/moderation.js";
+import { moderateText, moderationAllowsReview } from "../../../../lib/competitions/moderation.js";
 import { sha256Hex } from "../../../../lib/competitions/media-policy.js";
 import { getCompetitionParticipantSession } from "../../../../lib/competitions/participant-auth.js";
 import { authorizeCompetitionRead } from "../../../../lib/competitions/public-access.js";
@@ -318,7 +318,7 @@ async function submissionRequirementsResponse(context, competition, submission) 
   if (images.length < competition.config.entries.minImages) {
     return json({ error: "submission_image_count_invalid" }, 409);
   }
-  if (images.some((image) => image.moderationState !== "PASSED")) {
+  if (images.some((image) => !moderationAllowsReview(image.moderationState))) {
     return json({ error: "submission_image_moderation_incomplete" }, 409);
   }
   if (competition.config.entries.coordinatesRequested && (!location || !location.exactCoordinatesConfirmed)) {
@@ -331,7 +331,7 @@ function moderationOutcomeResponse(checks) {
   if (checks.some((check) => check.outcome === "ERROR")) {
     return json({ error: "moderation_unavailable" }, 503);
   }
-  return checks.some((check) => check.outcome !== "PASSED")
+  return checks.some((check) => !moderationAllowsReview(check.outcome))
     ? json({ error: "submission_text_blocked" }, 422)
     : null;
 }

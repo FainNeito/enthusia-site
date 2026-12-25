@@ -51,7 +51,7 @@ test("admin status snapshot exposes full readiness but never secret values", () 
     featureEnabled: true,
     database: { bound: true, schemaReady: true },
     media: { bound: true },
-    moderation: { configured: true, model: "omni-moderation-latest" },
+    moderation: { configured: true, staffReview: false, model: "omni-moderation-latest" },
     identity: { discordOAuthConfigured: true },
     bridge: { configured: true },
     notifications: {

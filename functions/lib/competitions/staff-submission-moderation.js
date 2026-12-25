@@ -1,5 +1,5 @@
 import { moderateOwnedSubmissionTemplate1 } from "./staff-submission-moderation-queries.js";
-import { moderateSubmissionStatementSql1, moderateSubmissionStatementSql2 } from "./staff-submission-moderation-queries.js";
+import { approveReviewedImagesSql, moderateSubmissionStatementSql1, moderateSubmissionStatementSql2 } from "./staff-submission-moderation-queries.js";
 import { staffSubmissionEditPolicy } from "./submission-edit-policy.js";
 
 function requireWritableDatabase(db) {
@@ -170,6 +170,8 @@ function moderationDecisionStatement(database, decision, policy, placeholders){
       decision.reviewedAt,
       decision.submissionId,
       decision.competitionId,
+      nullable(decision.expectedRevision),
+      nullable(decision.expectedRevision),
       decision.previousStatus,
       ...policy.allowedCurrent,
       policy.configVersion,
@@ -209,11 +211,15 @@ export async function moderateSubmission(db, decision) {
   const database = requireWritableDatabase(db);
   const policy = moderationDecisionPolicy(decision);
   const placeholders = policy.allowedCurrent.map(() => "?").join(",");
-  const results = await database.batch([
+  const statements = [
     moderationDecisionStatement(database, decision, policy, placeholders),
     moderationRecordStatement(database, decision, policy),
     moderationAuditStatement(database, decision, policy)
-  ]);
+  ];
+  if (decision.action === "APPROVE") {
+    statements.push(database.prepare(approveReviewedImagesSql).bind(decision.submissionId, decision.auditEventId));
+  }
+  const results = await database.batch(statements);
   if (Number(results?.[0]?.meta?.changes ?? 0) === 1) {
     return { status: "UPDATED", submissionStatus: policy.targetStatus };
   }

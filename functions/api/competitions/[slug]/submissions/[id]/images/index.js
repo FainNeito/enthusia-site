@@ -201,7 +201,7 @@ function uploadedImageResponse(request, uploaded, revision) {
       byteSize: uploaded.stored.size,
       width: uploaded.stored.width,
       height: uploaded.stored.height,
-      moderationState: "PASSED",
+      moderationState: uploaded.stored.moderation.outcome,
       previewUrl: `/api/competitions/${request.competition.slug}/submissions/${request.submission.id}/images/${uploaded.imageId}`
     },
     revision

@@ -252,7 +252,7 @@ function submitReviewStatement(database,submission,policy,nextRevision){
           FROM submission_images image
           WHERE image.submission_id = submissions.id
             AND image.removed_at IS NULL
-            AND image.moderation_state <> 'PASSED'
+            AND image.moderation_state NOT IN ('PASSED','REVIEW')
         )
         AND (
           ? = 0

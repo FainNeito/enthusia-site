@@ -256,9 +256,9 @@ async function loadStatus() {
         payload.media?.bound ? "ready" : "warning"
       ),
       statusCard(
-        "OpenAI Moderation API",
-        payload.moderation?.configured ? "Configured" : "Not configured",
-        payload.moderation?.configured ? "ready" : "warning"
+        "Content screening",
+        payload.moderation?.configured ? "Automatic" : payload.moderation?.staffReview ? "Staff review" : "Not configured",
+        payload.moderation?.configured || payload.moderation?.staffReview ? "ready" : "warning"
       ),
       configuredCard("Discord sign-in", payload.identity?.discordOAuthConfigured),
       configuredCard("Minecraft competition bridge", payload.bridge?.configured),

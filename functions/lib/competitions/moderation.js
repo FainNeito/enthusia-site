@@ -46,9 +46,42 @@ function normalizedResult(payload, model) {
   };
 }
 
+function moderationApiKey(env) {
+  return typeof env?.OPENAI_API_KEY === "string" ? env.OPENAI_API_KEY.trim() : "";
+}
+
+// Staff review only stands in for a missing key. With a key present, a failed
+// automatic check still blocks the entry.
+export function staffReviewEnabled(env) {
+  return String(env?.COMPETITIONS_STAFF_REVIEW ?? "").trim().toLowerCase() === "true"
+    && !moderationApiKey(env);
+}
+
+function staffResult(outcome) {
+  return {
+    provider: "staff",
+    model: "manual",
+    outcome,
+    categories: {},
+    scores: {},
+    appliedInputTypes: {},
+    error: null
+  };
+}
+
+export function staffUploadResult() {
+  return staffResult("PASSED");
+}
+
+// REVIEW content may be sent to staff. Only a staff approval makes it public.
+export function moderationAllowsReview(outcome) {
+  return outcome === "PASSED" || outcome === "REVIEW";
+}
+
 async function requestModeration(input, env, fetchImpl) {
   const model = selectedModel(env);
-  const apiKey = typeof env?.OPENAI_API_KEY === "string" ? env.OPENAI_API_KEY.trim() : "";
+  const apiKey = moderationApiKey(env);
+  if (staffReviewEnabled(env)) return staffResult("REVIEW");
   if (!apiKey) {
     return {
       provider: "openai",

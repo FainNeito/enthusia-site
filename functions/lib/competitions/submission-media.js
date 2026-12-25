@@ -1,4 +1,5 @@
 import { removeOwnedImageTemplate1, removeOwnedImageTemplate2, removeOwnedImageTemplate3, removeOwnedImageTemplate4 } from "./submission-media-queries.js";
+import { moderationAllowsReview } from "./moderation.js";
 import {
   OWNER_SUBMISSION_EDIT_GUARD_SQL,
   ownerSubmissionEditPolicy
@@ -46,7 +47,7 @@ const ATTACH_IMAGE_SQL = `
     id, submission_id, sort_order, storage_key, sha256, mime_type,
     byte_size, width, height, moderation_state, created_at
   )
-  SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PASSED', ?
+  SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
   WHERE ${AUDIT_EVENT_MARKER_SQL}
 `;
 
@@ -56,7 +57,7 @@ const ATTACH_MODERATION_SQL = `
     provider, model, outcome, categories_json, scores_json,
     content_hash, checked_at
   )
-  SELECT ?, ?, ?, 'IMAGE', ?, ?, ?, 'PASSED', ?, ?, ?, ?
+  SELECT ?, ?, ?, 'IMAGE', ?, ?, ?, ?, ?, ?, ?, ?
   WHERE ${AUDIT_EVENT_MARKER_SQL}
 `;
 
@@ -80,6 +81,12 @@ function requireSortOrder(value) {
     throw new TypeError("Submission image sort order is invalid");
   }
   return value;
+}
+
+function imageOutcome(image) {
+  const outcome = image.moderation?.outcome ?? "PASSED";
+  if (!moderationAllowsReview(outcome)) throw new TypeError("Submission image moderation outcome is invalid");
+  return outcome;
 }
 
 function serializedRecord(value) {
@@ -196,6 +203,7 @@ function attachImageStatement(database, image, policy) {
     image.byteSize,
     image.width,
     image.height,
+    imageOutcome(image),
     policy.operationAt,
     ...markerBindings(image)
   );
@@ -209,6 +217,7 @@ function attachModerationStatement(database, image, policy) {
     image.id,
     image.moderation.provider,
     image.moderation.model,
+    imageOutcome(image),
     serializedRecord(image.moderation.categories),
     serializedRecord(image.moderation.scores),
     image.sha256,

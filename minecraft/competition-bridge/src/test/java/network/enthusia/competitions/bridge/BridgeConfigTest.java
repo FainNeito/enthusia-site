@@ -64,4 +64,25 @@ class BridgeConfigTest {
         assertEquals(7, config.server().workerThreads());
         assertEquals(java.util.List.of("give", "lp user"), config.rewards().commandPolicy().allowedPrefixes());
     }
+    @Test
+    void outboundDefaultsOffAndRequiresSecureIndependentlyAuthenticatedLoopback() {
+        YamlConfiguration config = new YamlConfiguration();
+        String bearer = "b".repeat(48), hmac = "h".repeat(48), connector = "c".repeat(48);
+        assertFalse(BridgeConfig.from(config, bearer, hmac, connector).outbound().enabled());
+        config.set("outbound.enabled", true);
+        config.set("outbound.url", "wss://relay.example/v1/connector");
+        assertThrows(IllegalArgumentException.class, () -> BridgeConfig.from(config, bearer, hmac, connector));
+        config.set("server.enabled", true);
+        assertThrows(IllegalArgumentException.class, () -> BridgeConfig.from(config, bearer, hmac, bearer));
+        for (String url : java.util.List.of("ws://relay.example/v1/connector", "wss://relay.example/else",
+                "wss://relay.example:8443/v1/connector", "wss://user@relay.example/v1/connector",
+                "wss://relay.example/v1/connector?secret=1")) {
+            config.set("outbound.url", url);
+            assertThrows(IllegalArgumentException.class, () -> BridgeConfig.from(config, bearer, hmac, connector));
+        }
+        config.set("outbound.url", "wss://relay.example/v1/connector");
+        assertTrue(BridgeConfig.from(config, bearer, hmac, connector).outbound().enabled());
+        config.set("server.allow-non-loopback-bind", true);
+        assertThrows(IllegalArgumentException.class, () -> BridgeConfig.from(config, bearer, hmac, connector));
+    }
 }

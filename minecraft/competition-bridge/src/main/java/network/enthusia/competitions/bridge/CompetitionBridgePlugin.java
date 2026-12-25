@@ -30,6 +30,7 @@ public final class CompetitionBridgePlugin extends JavaPlugin implements Listene
     private volatile LinkCodeRepository linkCodes;
     private volatile RewardDeliveryService rewardDelivery;
     private volatile BridgeHttpServer httpServer;
+    private volatile OutboundRelay outboundRelay;
     private volatile BukkitTask itemRetryTask;
     private CommunityFeedHttpServer communityFeeds;
 
@@ -42,6 +43,7 @@ public final class CompetitionBridgePlugin extends JavaPlugin implements Listene
             rewardDelivery = new RewardDeliveryService(this, repository);
             runtimeConfig = BridgeConfig.load(this);
             httpServer = startServer(runtimeConfig);
+            outboundRelay = startRelay(runtimeConfig);
             scheduleItemRetries(runtimeConfig);
         } catch (Exception exception) {
             getLogger().log(Level.SEVERE, "Competition bridge failed to initialize", exception);
@@ -68,6 +70,8 @@ public final class CompetitionBridgePlugin extends JavaPlugin implements Listene
         if (communityFeeds != null) communityFeeds.close();
         synchronized (runtimeLock) {
             cancelItemRetryTask();
+            closeQuietly(outboundRelay);
+            outboundRelay = null;
             closeQuietly(httpServer);
             httpServer = null;
             closeQuietly(linkCodes);
@@ -105,23 +109,34 @@ public final class CompetitionBridgePlugin extends JavaPlugin implements Listene
                 return false;
             }
 
+            closeQuietly(outboundRelay);
+            outboundRelay = null;
             closeQuietly(previousServer);
             httpServer = null;
             try {
                 BridgeHttpServer candidateServer = startServer(candidate);
-                runtimeConfig = candidate;
                 httpServer = candidateServer;
+                outboundRelay = startRelay(candidate);
+                runtimeConfig = candidate;
                 scheduleItemRetries(candidate);
                 getLogger().info("Competition bridge reloaded; listener " + listenerSummary(candidate));
                 return true;
             } catch (Exception failure) {
                 getLogger().log(Level.SEVERE, "Competition bridge candidate listener failed; restoring previous runtime", failure);
+                closeQuietly(outboundRelay);
+                outboundRelay = null;
+                closeQuietly(httpServer);
+                httpServer = null;
                 try {
                     httpServer = previous == null ? null : startServer(previous);
+                    outboundRelay = previous == null ? null : startRelay(previous);
                     runtimeConfig = previous;
                     if (previous != null) scheduleItemRetries(previous);
                 } catch (Exception restoreFailure) {
                     getLogger().log(Level.SEVERE, "Previous competition bridge listener could not be restored", restoreFailure);
+                    closeQuietly(outboundRelay);
+                    outboundRelay = null;
+                    closeQuietly(httpServer);
                     httpServer = null;
                     runtimeConfig = previous;
                 }
@@ -135,6 +150,16 @@ public final class CompetitionBridgePlugin extends JavaPlugin implements Listene
         BridgeHttpServer server = new BridgeHttpServer(this, config, repository, linkCodes, rewardDelivery);
         server.start();
         return server;
+    }
+
+    private OutboundRelay startRelay(BridgeConfig config) {
+        if (!config.outbound().enabled()) return null;
+        OutboundRelay relay = new OutboundRelay(config.outbound().url(),
+                java.net.URI.create("http://127.0.0.1:" + config.server().port()), config.outbound().connectorToken(),
+                config.security().hmacSecret(), Math.min(65536, config.server().maxRequestBytes()),
+                Math.min(config.server().workerThreads(), 4), getLogger());
+        relay.start();
+        return relay;
     }
 
     private void scheduleItemRetries(BridgeConfig config) {
@@ -205,6 +230,8 @@ public final class CompetitionBridgePlugin extends JavaPlugin implements Listene
         BridgeConfig config = runtimeConfig;
         sender.sendMessage(ChatColor.GOLD + "Enthusia Competition Bridge");
         sender.sendMessage(ChatColor.GRAY + "Listener: " + listenerSummary(config));
+        OutboundRelay relay = outboundRelay;
+        sender.sendMessage(ChatColor.GRAY + "Outbound relay: " + (relay == null ? "disabled" : relay.connected() ? "connected" : "disconnected"));
         if (config != null) {
             sender.sendMessage(ChatColor.GRAY + "Playtime: " + pluginState(config.integrations().playtimePlugin()));
             sender.sendMessage(ChatColor.GRAY + "LumaGuilds: " + pluginState(config.integrations().guildsPlugin()));

@@ -1,0 +1,13 @@
+name = "enthusia-competition-relay-dev"
+main = "src/index.js"
+compatibility_date = "2026-07-30"
+workers_dev = false
+# Set a dedicated custom domain in a copied, environment-specific configuration.
+# Never point the test connector at the production host.
+[[durable_objects.bindings]]
+name = "COMPETITION_RELAY"
+class_name = "CompetitionRelay"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["CompetitionRelay"]

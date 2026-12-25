@@ -10,11 +10,15 @@ export default [
     languageOptions: { globals: { ...globals.browser } }
   },
   {
-    files: ["functions/**/*.js", "cloudflare/competition-jobs/**/*.js", "cloudflare/community-sync/**/*.js"],
+    files: ["functions/**/*.js", "cloudflare/competition-jobs/**/*.js", "cloudflare/community-sync/**/*.js", "cloudflare/competition-relay/**/*.js"],
     languageOptions: { globals: { ...globals.worker, AbortController: 'readonly', structuredClone: 'readonly' } }
   },
   {
-    files: ["scripts/**/*.mjs", "tests/**/*.mjs", "wiki-worker/**/*.mjs", "cloudflare/market-api/**/*.mjs"],
+    files: ["cloudflare/competition-relay/src/**/*.js"],
+    languageOptions: { globals: { WebSocketPair: "readonly", WebSocketRequestResponsePair: "readonly" } }
+  },
+  {
+    files: ["scripts/**/*.mjs", "tests/**/*.mjs", "wiki-worker/**/*.mjs", "cloudflare/market-api/**/*.mjs", "cloudflare/competition-relay/**/*.mjs"],
     languageOptions: { globals: { ...globals.node, WebSocket: 'readonly' } }
   },
   {

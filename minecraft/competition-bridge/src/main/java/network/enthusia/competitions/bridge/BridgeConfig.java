@@ -3,6 +3,7 @@ package network.enthusia.competitions.bridge;
 import org.bukkit.configuration.file.FileConfiguration;
 
 import java.net.InetAddress;
+import java.net.URI;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -10,6 +11,7 @@ import java.util.Objects;
 public record BridgeConfig(
         Server server,
         Security security,
+        Outbound outbound,
         Integrations integrations,
         Staff staff,
         Notifications notifications,
@@ -22,16 +24,24 @@ public record BridgeConfig(
         return from(
                 plugin.getConfig(),
                 System.getenv("ENTHUSIA_COMPETITION_BRIDGE_BEARER_TOKEN"),
-                System.getenv("ENTHUSIA_COMPETITION_BRIDGE_HMAC_SECRET")
+                System.getenv("ENTHUSIA_COMPETITION_BRIDGE_HMAC_SECRET"),
+                System.getenv("ENTHUSIA_COMPETITION_RELAY_CONNECTOR_TOKEN")
         );
     }
 
     static BridgeConfig from(FileConfiguration config, String environmentBearer, String environmentHmac) {
+        return from(config, environmentBearer, environmentHmac, null);
+    }
+
+    static BridgeConfig from(FileConfiguration config, String environmentBearer, String environmentHmac, String environmentConnector) {
         Objects.requireNonNull(config, "config");
         boolean enabled = config.getBoolean("server.enabled", false);
+        Server server = loadServer(config, enabled);
+        Security security = loadSecurity(config, enabled, environmentBearer, environmentHmac);
         return new BridgeConfig(
-                loadServer(config, enabled),
-                loadSecurity(config, enabled, environmentBearer, environmentHmac),
+                server,
+                security,
+                loadOutbound(config, server, security, environmentConnector),
                 loadIntegrations(config),
                 new Staff(requireIdentifier(
                         config.getString("staff.review-permission", "enthusia.competitions.review"),
@@ -44,6 +54,27 @@ public record BridgeConfig(
                         config.getBoolean("logging.log-rejected-requests", true)
                 )
         );
+    }
+
+    private static Outbound loadOutbound(FileConfiguration config, Server server, Security security, String environmentConnector) {
+        if (!config.getBoolean("outbound.enabled", false)) return new Outbound(false, null, "");
+        if (!server.enabled() || server.allowNonLoopbackBind() || !"127.0.0.1".equals(server.bindHost())) {
+            throw new IllegalArgumentException("Outbound relay requires the enabled IPv4 loopback listener");
+        }
+        String token = firstNonBlank(environmentConnector, config.getString("outbound.connector-token", ""));
+        if (token.length() < 32 || token.length() > 512 || token.equals(security.bearerToken()) || token.equals(security.hmacSecret())
+                || token.toUpperCase(Locale.ROOT).contains("REPLACE_WITH_") || token.equalsIgnoreCase("CHANGE_ME")) {
+            throw new IllegalArgumentException("Outbound relay requires a distinct connector token");
+        }
+        URI uri;
+        try { uri = URI.create(requireText(config.getString("outbound.url", ""), "outbound.url", 512)); }
+        catch (IllegalArgumentException failure) { throw new IllegalArgumentException("Invalid outbound relay URL"); }
+        if (!"wss".equals(uri.getScheme()) || uri.getHost() == null || uri.getUserInfo() != null
+                || !"/v1/connector".equals(uri.getRawPath()) || uri.getRawQuery() != null || uri.getRawFragment() != null
+                || (uri.getPort() != -1 && uri.getPort() != 443)) {
+            throw new IllegalArgumentException("Outbound relay requires wss://host/v1/connector on port 443");
+        }
+        return new Outbound(true, uri, token);
     }
 
     private static Security loadSecurity(
@@ -147,6 +178,7 @@ public record BridgeConfig(
     }
 
     public record Server(boolean enabled, String bindHost, boolean allowNonLoopbackBind, int port, int workerThreads, int maxRequestBytes, int mainThreadTimeoutMs) {}
+    public record Outbound(boolean enabled, URI url, String connectorToken) {}
     public record Security(String bearerToken, String hmacSecret, int maxClockSkewSeconds, int nonceRetentionSeconds) {}
     public record Integrations(String playtimePlugin, String guildsPlugin, String loreItemsPlugin, String websiteGuildSubmitPermission, String lumaGuildsSubmitPermission) {}
     public record Staff(String reviewPermission) {}

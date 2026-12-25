@@ -50,6 +50,8 @@
 
   function normalizeGuild(entry, index) {
     var level = pickNumber(entry.level, entry.currentLevel, entry.current_level);
+    var prestige = Math.min(pickNumber(entry.prestige, entry.tier) || 0, 6);
+    if (prestige > 0 && level !== null && level <= 100) level += prestige * 100;
     var experience = pickNumber(entry.totalExperience, entry.total_xp, entry.totalExperiencePoints, entry.total_experience);
     var members = pickNumber(entry.memberCount, entry.members, entry.member_count, entry.activeMembers, entry.active_members);
     var score = pickNumber(entry.value, entry.score);
@@ -62,6 +64,7 @@
       value: guildValue(level, experience, score),
       banner: entry.banner && typeof entry.banner === "object" ? entry.banner : null,
       isGuild: true,
+      prestige: prestige > 0 ? prestige : 0,
       headId: Array.isArray(uuids) ? text(uuids[0]) : "",
       rank: pickNumber(entry.rank) || index + 1
     };
@@ -126,6 +129,7 @@
     var item = el("li", "row lb-row" + (isTop ? " top" : ""));
     var name = el("span", "lb-name");
     name.append(profileLabel(entry, "span", "lb-name-text"));
+    if (entry.prestige) { var mark = el("img", "px lb-prestige"); mark.src = new URL("prestige/badge-" + entry.prestige + ".png", ASSETS).href; mark.alt = "Prestige " + entry.prestige; mark.title = mark.alt; mark.width = mark.height = 32; mark.style.cssText = "width:28px;height:28px;margin-left:8px;vertical-align:middle"; name.append(mark); }
     if (entry.detail) name.append(el("small", "", entry.detail));
     item.append(el("span", "slot lb-rank", rank), entryVisual(entry, 64), name, el("span", "lb-value", entry.value));
     return item;
@@ -222,6 +226,8 @@
       });
   }
 
+  window.EnthusiaBoards = { entries: normalizeEntries, endpoint: boardEndpoint };
+  var ASSETS = document.querySelector('script[src*="page-leaderboards"]').src;
   function initBoards() {
     selectAll("[data-board]").forEach(loadBoard);
   }

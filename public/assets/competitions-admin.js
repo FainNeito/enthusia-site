@@ -225,6 +225,10 @@ function statusCard(label, value, stateName) {
   return card;
 }
 
+function configuredCard(label, configured) {
+  return statusCard(label, configured ? "Configured" : "Not configured", configured ? "ready" : "warning");
+}
+
 async function loadStatus() {
   setStatusMessage("Checking…");
   try {
@@ -239,7 +243,7 @@ async function loadStatus() {
       statusCard(
         "Environment",
         payload.environment || "unknown",
-        payload.environment === "preview" ? "ready" : "warning"
+        ["production", "preview"].includes(payload.environment) ? "ready" : "warning"
       ),
       statusCard(
         "D1 competition database",
@@ -255,10 +259,14 @@ async function loadStatus() {
         "OpenAI Moderation API",
         payload.moderation?.configured ? "Configured" : "Not configured",
         payload.moderation?.configured ? "ready" : "warning"
-      )
+      ),
+      configuredCard("Discord sign-in", payload.identity?.discordOAuthConfigured),
+      configuredCard("Minecraft competition bridge", payload.bridge?.configured),
+      configuredCard("Discord staff review alerts", payload.notifications?.discordStaffConfigured),
+      configuredCard("Competition site origin", payload.siteOrigin?.configured)
     ];
     elements.statusGrid.replaceChildren(...cards);
-    setStatusMessage(payload.ok ? "Core competition storage is ready." : "Development setup is incomplete.", !payload.ok);
+    setStatusMessage(payload.ok ? "All competition services are ready." : "Some services still need setup.", !payload.ok);
   } catch {
     elements.statusGrid.replaceChildren();
     setStatusMessage("Unable to reach the competition API.", true);

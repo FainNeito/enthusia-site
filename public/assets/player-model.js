@@ -247,7 +247,7 @@
           let f=follow[c];if(!f||snap){follow[c]={g:g[c],raw:g[c],v:0,o:null,at:0};cur[c]=g[c];vel[c]=0;return}
           const jump=g[c]-f.raw,span=SPAN(c),isJump=()=>!fresh&&act!=='card'&&hit<0&&jp>0.7&&!/^c[sy]$/.test(c)&&Math.abs(jump)>0.12*span;const big=isJump();f.raw=g[c];
           if(fresh||big){
-            function beginTransition() {
+            const beginTransition = () => {
               const gv=soon?(soon[c]-g[c])/0.01:0;let x=cur[c]-g[c]+gv*dt;const v0=vel[c]-gv;function coast(){if(c==='cs'||c==='ry')x-=2*P*Math.round((x+(c==='cs'?v0*0.3:0))/(2*P));   // a spin that is cut short coasts on to a full turn
               } coast();
               const far=Math.min(1.6,Math.abs(x)/span);let T1=(TIME[KIND(c)]||0.6)*(0.7+0.35*far),wait=0,v=v0;
@@ -260,7 +260,8 @@
                 if(c==='x'&&Math.abs(x)>3&&!step)step={T:T1,at:0,d:x<0?1:-1};
               }
               setOffset();
-            } beginTransition();
+            };
+            beginTransition();
           }else{const n=Math.max(1,Math.ceil(dt/0.006)),h=dt/n;for(let i=0;i<n;i++){f.v+=(W*W*(g[c]-f.g)-2*W*f.v)*h;f.g+=f.v*h}} // rounds off corners inside a move
           function updateVelocity() {
             let now=f.g;if(f.o){f.at+=dt;now+=ease5(f.o,f.at);if(f.at>=f.o.T+f.o.wait)f.o=null}
@@ -354,7 +355,7 @@
       reachWeapon();
       const inHand=(arm,held,extra)=>{arm.updateMatrix();const m=new Mat().copy(arm.matrix).multiply(new Mat().set(...held));if(extra)m.multiply(new Mat().makeTranslation(-5.5,-5.5,0)).multiply(new Mat().makeRotationZ(extra)).multiply(new Mat().makeTranslation(5.5,5.5,0));return m};
       if(hand){
-        function updateBlade(){
+        const updateBlade = () => {
           const swordGrip=()=>TOOL.test(sword)||SWORDS[sword]?HELD:FLAT;const m=inHand(S.rightArm,swordGrip(),c.cs),a=new V(),b=new Q(),z=new V(),hilt=new V(-5.5,-5.5,0);m.decompose(a,b,z);let at=hilt.clone().applyMatrix4(m),size=z.x;
           const lost=/floor|orbit/.test(aim.at||'');if(wants&&!blade.mode0)blade.wait=lost?0:0.42;blade.mode0=!!wants;if(wants)blade.wait-=dt;
           function placement(){
@@ -392,7 +393,7 @@
             const speed=snap||!dt?0:(c.cs-lastSpin)/dt,arc=lim(speed*0.055,-1.3,1.3);lastSpin=c.cs;ghosts.forEach((g,i)=>{g.visible=mode==='face'&&Math.abs(arc)>0.25;if(g.visible)put(g,b.clone().multiply(rz(-arc*(i+1)/4)))});
           }
           trail();
-        tip.set(7,7,0).applyMatrix4(hand.matrix)}
+        tip.set(7,7,0).applyMatrix4(hand.matrix)};
         updateBlade();
       }
       if(off){const m=inHand(S.leftArm,TOOL.test(gear.off)?HELD:FLAT,0);const k=lim(1-c.gl*1.5,0.001,1);off.matrix.copy(m).scale(new V(k,k,k));off.visible=k>0.02}

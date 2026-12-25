@@ -150,8 +150,14 @@ async function person(item, all) {
   const main = statsList();
   const renderDetails = () => {
     if (main.length % 2 && item.balance && main.length > 6) main.pop();
-    const pane = el('div', { class: 'mx' }), panes = { Stats: () => statsTab(item, detail, all), Fights: () => matchTab(item), Guild: () => guildTab(item, guilds), Market: () => marketTab(item), Goals: () => goals(item, detail) };
-    let tab = 0; const open = async name => { const now = ++tab, render = panes[name], made = render(); if (made instanceof Promise) pane.replaceChildren(none('Loading\u2026')); const nodes = await made; if (now === tab) pane.replaceChildren(...nodes); };
+    const pane = el('div', { class: 'mx' }), panes = new Map([
+      ['Stats', () => statsTab(item, detail, all)],
+      ['Fights', () => matchTab(item)],
+      ['Guild', () => guildTab(item, guilds)],
+      ['Market', () => marketTab(item)],
+      ['Goals', () => goals(item, detail)]
+    ]);
+    let tab = 0; const open = async name => { const now = ++tab, render = panes.get(name), made = render(); if (made instanceof Promise) pane.replaceChildren(none('Loading\u2026')); const nodes = await made; if (now === tab) pane.replaceChildren(...nodes); };
     const wanted = el('div', { class: 'mx' });
     rest.removeAttribute('aria-busy'); rest.replaceChildren(...(main.length ? [el('div', { class: 'gd-stats pp-main' }, main.map(row => stat(...row)))] : []), wanted, strip('mx-pick', 'Show', [['Stats', 'item/diamond_pickaxe'], ['Fights', 'item/iron_sword'], ['Guild', 'item/goat_horn'], ['Market', 'item/gold_ingot'], ['Goals', 'item/nether_star']], open), pane,
     ...(item.links?.length ? [el('div', { class: 'gd-tags' }, item.links.map(entry => link(entry.url, entry.label, 'btn btn-dark')))] : []), detail?.capturedAt ? none('Lifetime stats from ' + day(detail.capturedAt) + '.') : '');

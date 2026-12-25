@@ -57,10 +57,10 @@ function days() {
   for (let n = 1; n <= count; n++) {
     const d = new Date(month.getFullYear(), month.getMonth(), n), here = rows.filter(row => row.date && same(row.date, d)), open = here.length || d >= midnight(now);
     const node = open ? act('ec-day', String(n), () => { picked = picked && same(picked, d) ? null : d; draw(); grid.querySelector('[data-n="' + n + '"]')?.focus({ preventScroll: true }); if (innerWidth <= 960) element('title').scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' }); }) : el('span', { class: 'ec-day', text: String(n) });
-    function markDay() {
+    const markDay = () => {
       node.dataset.n = n; if (same(d, now)) node.setAttribute('aria-current', 'date'); if (here.length) node.classList.add(here.some(row => row.period !== 'past') ? 'on' : 'won');
       if (open) { node.setAttribute('aria-pressed', String(Boolean(picked && same(picked, d)))); node.setAttribute('aria-label', short(d) + (here.length ? ' · ' + here.map(row => row.title).join(', ') : '')); } grid.append(node);
-    }
+    };
     markDay();
   }
 }

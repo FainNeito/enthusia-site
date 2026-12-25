@@ -59,18 +59,17 @@ export function stallRankings({ feed, sales, map, SAMPLE, backdrop, coin, copier
     return { lead, kind, key };
   }
   function week() {
-    if (!sales) return [none('Sales records are unavailable right now.')];
     const today = marketDayKey(), thisWeek = marketWeekKey(), lastWeek = marketWeekKey(today, -1), out = el('div', { class: 'mx', 'aria-live': 'polite' }); let turn = 0;
     const pick = el('select', { class: 'field', 'aria-label': 'Time span' }, (SAMPLE ? [['week', 'Weekly']] : [['day', 'Daily'], ['week', 'Weekly'], ['month', 'Monthly'], ['all', 'All time']]).map(([value, text]) => el('option', { value, text }))), dates = el('span', { class: 'mk-date' }); pick.value = part; if (SAMPLE) pick.hidden = true;
-    const dating = () => {
+    function dating() {
       if (part === 'all') { dates.replaceChildren(); when = ''; return; }
       const weeks = SAMPLE ? Object.keys(sales.boards).map(Number).sort((a, b) => b - a).map(n => [String(n), marketWeekKey(today, n)]) : [...new Set([thisWeek, lastWeek, ...sales.weeks.map(value => value.slice(0, 10))])].sort().reverse().map(value => [value, value]);
       const datePicker = () => (part === 'week' ? el('select', { class: 'field', 'aria-label': 'Week' }, weeks.map(([value, start]) => el('option', { value, text: start === thisWeek ? 'This week' : start === lastWeek ? 'Last week' : weekRange(start) }))) : el('input', { class: 'field', 'aria-label': part === 'month' ? 'Month' : 'Day', type: part === 'month' ? 'month' : 'date', min: part === 'month' ? '2026-07' : '2026-07-09', max: part === 'month' ? today.slice(0, 7) : today }));
       const control = datePicker();
       if (when) control.value = when; if (!control.value) control.value = part === 'week' ? weeks[0][0] : part === 'month' ? today.slice(0, 7) : today; when = control.value; control.addEventListener('change', () => { if (control.value && control.checkValidity()) { when = control.value; draw(); } }); dates.replaceChildren(control);
-    };
+    }
     let limit = 10;
-    const draw = async (automatic = false) => {
+    async function draw(automatic = false) {
       const mine = ++turn, guild = mode === 'Guilds';
       if (!automatic) limit = 10;
       if (!out.firstChild) out.replaceChildren(none('Loading...'));
@@ -96,7 +95,7 @@ export function stallRankings({ feed, sales, map, SAMPLE, backdrop, coin, copier
         const list = el('ol', { class: 'lx-list' }), foot = el('div', { class: 'tl-foot' }), fill = () => { list.replaceChildren(...rows.slice(0, limit).map(line)); foot.replaceChildren(el('span', { text: note }), ...(rows.length > limit ? [act('chip', 'Show more', () => { limit += 20; fill(); })] : [])); }; fill(); out.replaceChildren(list, foot);
       }
       renderRows();
-    };
+    }
     const refresh = act('chip', 'Refresh', () => draw()); refresh.hidden = SAMPLE;
     if (!SAMPLE) watcher = watchRankings(refresh, () => draw(true));
     pick.addEventListener('change', () => { part = pick.value; when = ''; dating(); draw(); }); dating(); draw();
@@ -125,10 +124,10 @@ export function stallRankings({ feed, sales, map, SAMPLE, backdrop, coin, copier
       return [SAMPLE ? el('p', { text: 'Sample rankings, to show the layout.' }) : null, ...feature,
         el('div', { class: 'mk-bar' }, [strip('mx-found', 'Rank', [['Stalls'], ['Guilds']], mode, name => { mode = name; draw(); }), el('div', { class: 'mk-when' }, [pick, dates, refresh])]), out,
         past.length ? el('details', { class: 'panel mk-past' }, [el('summary', { text: 'Past winners' }), el('div', { class: 'mk-offers' }, past.map(row => { const one = seller(row, row.category === 'guild' && !feed.byId.has(row.name)), box = el('details', { class: 'mk-offer' }, [el('summary', {}, [one.pic, el('span', {}, [one.name, el('small', { text: 'Week of ' + day(row.week, false) + (row.confirmed ? ' \u2022 Confirmed' : '') })]), el('span', { class: 'mk-price' }, [Number.isFinite(row.gold) ? el('b', {}, [coin(number(Math.round(row.gold)))]) : null].filter(Boolean))])]);
-      box.addEventListener('toggle', () => { if (!box.open || box.children.length > 1) return; const [button, panel] = shareButton(cardFor(row, row.week), one.name); box.append(el('div', { class: 'mk-more' }, [el('p', { text: soldBy(row) }), bestOf(row), el('div', { class: 'gd-tags' }, [el('a', { class: 'btn btn-gold', href: one.href, text: 'See the stall' }), button]), panel].filter(Boolean))); }); return box; }))]) : null].filter(Boolean);
+      box.addEventListener('toggle', function onCardToggle() { if (!box.open || box.children.length > 1) return; const [button, panel] = shareButton(cardFor(row, row.week), one.name); box.append(el('div', { class: 'mk-more' }, [el('p', { text: soldBy(row) }), bestOf(row), el('div', { class: 'gd-tags' }, [el('a', { class: 'btn btn-gold', href: one.href, text: 'See the stall' }), button]), panel].filter(Boolean))); }); return box; }))]) : null].filter(Boolean);
     };
     return renderWeek();
   }
 
-  return week();
+  return sales ? week() : [none('Sales records are unavailable right now.')];
 }

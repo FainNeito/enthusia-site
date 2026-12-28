@@ -2,8 +2,9 @@
 engines:
   tsqllint:
     exclude_paths:
-      # This D1 migration uses SQLite and is executed by the community tests.
+      # These D1 migrations use SQLite, not T-SQL; each is executed by its SQLite migration test.
       - "migrations/community/0002_market_generation_fence.sql"
+      - "migrations/wrapped/0001_wrapped.sql"
 # D1 SQLite views and RAISE triggers are verified by the SQLite migration test.
 exclude_paths:
   - "migrations/community/0006_market_modified_sales.sql"

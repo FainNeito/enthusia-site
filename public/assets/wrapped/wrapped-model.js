@@ -1,6 +1,6 @@
 // Turns one stored player record into what the scenes need. Pure functions: no DOM and no network.
 const clean = (value, max = 32) => String(value ?? '').replace(/[&<>"'`]/g, '').trim().slice(0, max);
-const count = (value, max = 1e12) => Number.isFinite(Number(value)) ? Math.min(max, Math.max(0, Number(value))) : 0;
+const count = (value, max = 1000000000000) => Number.isFinite(Number(value)) ? Math.min(max, Math.max(0, Number(value))) : 0;
 const whole = (value, max) => Math.round(count(value, max));
 const itemId = value => /^[a-z0-9_]{1,48}$/.test(value) ? value : 'filled_map';
 const list = value => Array.isArray(value) ? value : [];
@@ -8,16 +8,16 @@ const list = value => Array.isArray(value) ? value : [];
 export const PUMPKINS = 31;
 export const DOORS = 25;
 export const PEPPERMINTS = 25;
-export const label = id => itemId(id).replaceAll('_', ' ').replace(/^./, letter => letter.toUpperCase());
+export const label = id => itemId(id).replace(/_/g, ' ').replace(/^./, letter => letter.toUpperCase());
 export const plural = (n, one, many = one + 's') => `${Math.round(n).toLocaleString('en-US')} ${Math.round(n) === 1 ? one : many}`;
 
 // Great-circle distances from New York, in km.
 export const CITIES = [['Boston', 306], ['Toronto', 550], ['Chicago', 1145], ['Miami', 1757], ['Denver', 2620],
   ['Los Angeles', 3940], ['London', 5570], ['Rome', 6890], ['Tokyo', 10850], ['Sydney', 15990]];
 export const milestones = km => {
-  const passed = CITIES.filter(([, distance]) => distance <= km * .97);
+  const passed = CITIES.filter(([, distance]) => distance <= km * 0.97);
   const last = passed.at(-1);
-  const before = passed.filter(([, distance]) => last && last[1] - distance > km * .12).at(-1);
+  const before = passed.filter(([, distance]) => last && last[1] - distance > km * 0.12).at(-1);
   return [before, last].filter(Boolean);
 };
 
@@ -45,17 +45,31 @@ export function playerType(p) {
 
 const pairs = value => list(value).map(entry => [itemId(entry?.[0]), whole(entry?.[1])]).filter(entry => entry[1] > 0);
 
-export function normalise(raw) {
+function validSkin(rawSkin) {
+  const skin = String(rawSkin ?? '');
+  const valid = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(skin) || /^\/assets\/wrapped\/skins\/[a-z]+\.png$/.test(skin);
+  return valid ? skin : '/assets/wrapped/skins/steve.png';
+}
+
+function identity(raw) {
   if (!raw || typeof raw !== 'object' || raw.v !== 1) throw new TypeError('Unsupported Wrapped record');
   const name = String(raw.name ?? '').replace(/[^A-Za-z0-9_.*]/g, '').slice(0, 20);
   if (!name) throw new TypeError('Wrapped record has no player name');
-  const skin = String(raw.skin ?? '');
-  const p = {name, slim: raw.slim === true, demo: raw.demo === true,
-    skin: /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(skin) || /^\/assets\/wrapped\/skins\/[a-z]+\.png$/.test(skin) ? skin : '/assets/wrapped/skins/steve.png'};
-  for (const key of ['hours', 'activeHours', 'flown', 'sprinted', 'walked', 'swum', 'hoursAlive']) p[key] = count(raw[key], 1e7);
+  return {name, slim: raw.slim === true, demo: raw.demo === true, skin: validSkin(raw.skin)};
+}
+
+function addStatistics(p, raw) {
+  for (const key of ['hours', 'activeHours', 'flown', 'sprinted', 'walked', 'swum', 'hoursAlive']) p[key] = count(raw[key], 10000000);
   for (const key of ['activeRank', 'minedTotal', 'placed', 'kills', 'deaths', 'deathsByPlayers', 'beds', 'jumps', 'letters', 'sold',
     'sightings', 'hills']) p[key] = whole(raw[key]);
-  p.reputation = Math.round(Number(raw.reputation)) || 0;
+  const reputation = Number(raw.reputation);
+  p.reputation = Number.isFinite(reputation) ? Math.round(reputation) : 0;
+  p.mined = pairs(raw.mined).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  p.minedTotal = Math.max(p.minedTotal, p.mined.reduce((sum, [, n]) => sum + n, 0));
+  p.pickedUp = pairs(raw.pickedUp).sort((a, b) => b[1] - a[1]).slice(0, 5);
+}
+
+function addMilestones(p, raw) {
   p.pumpkins = whole(raw.pumpkins, PUMPKINS);
   p.peppermints = whole(raw.peppermints, PEPPERMINTS);
   const opened = new Set(list(raw.doors).filter(door => Number.isInteger(door) && door >= 1 && door <= DOORS));
@@ -65,13 +79,20 @@ export function normalise(raw) {
   p.egg = raw.egg === true;
   p.firstDay = raw.firstDay === true;
   p.firstLight = raw.firstLight === true;
-  p.mined = pairs(raw.mined).sort((a, b) => b[1] - a[1]).slice(0, 4);
-  p.minedTotal = Math.max(p.minedTotal, p.mined.reduce((sum, [, n]) => sum + n, 0));
-  p.pickedUp = pairs(raw.pickedUp).sort((a, b) => b[1] - a[1]).slice(0, 5);
+}
+
+function addSocial(p, raw) {
   const duels = raw.duels ?? {};
   p.duels = {fought: whole(duels.fought), won: whole(duels.won), lost: whole(duels.lost), drew: whole(duels.drew)};
   const guild = clean(raw.guild?.name, 24);
-  p.guild = guild ? {name: guild, level: whole(raw.guild.level, 1e4)} : null;
+  p.guild = guild ? {name: guild, level: whole(raw.guild.level, 10000)} : null;
+}
+
+export function normalise(raw) {
+  const p = identity(raw);
+  addStatistics(p, raw);
+  addMilestones(p, raw);
+  addSocial(p, raw);
   p.type = Object.hasOwn(TYPES, raw.type) ? raw.type : playerType(p);
   return p;
 }
@@ -90,13 +111,13 @@ const said = n => n.toLocaleString('en-US');
 export const lines = {
   hours(p, guess) {
     const real = Math.round(p.hours), gap = Math.abs(guess - real), days = Math.floor(real / 24), rest = real % 24;
-    const opener = gap <= Math.max(1, real * .08) ? 'You know yourself well.' : guess < real ? `${plural(gap, 'hour')} more than you guessed.` : `${plural(gap, 'hour')} fewer than you guessed.`;
+    const opener = gap <= Math.max(1, real * 0.08) ? 'You know yourself well.' : guess < real ? `${plural(gap, 'hour')} more than you guessed.` : `${plural(gap, 'hour')} fewer than you guessed.`;
     const span = days ? ` That is ${plural(days, 'full day')}${rest ? ` and ${plural(rest, 'hour')}` : ''}.` : ' Every one of them a first impression.';
     const active = p.activeHours >= 1 ? ` About ${said(Math.round(p.activeHours))} of those hours were active${p.activeRank && p.activeRank <= 100 ? `, number ${p.activeRank} on the server` : ''}.` : '';
     return opener + span + active;
   },
   flight(p) {
-    const passed = milestones(p.flown).map(([city]) => city), next = CITIES.find(([, distance]) => distance > p.flown * .97);
+    const passed = milestones(p.flown).map(([city]) => city), next = CITIES.find(([, distance]) => distance > p.flown * 0.97);
     const reached = passed.length > 1 ? `Past ${passed[0]} and past ${passed[1]}.` : passed.length ? `Past ${passed[0]}.` : `${Math.max(1, Math.round(p.flown / next[1] * 100))}% of the way to ${next[0]}.`;
     const ways = [['sprinted', p.sprinted], ['walked', p.walked], ['swam', p.swum]].filter(([, km]) => km >= 1).map(([verb, km]) => `${verb} ${said(Math.round(km))} km`);
     return ways.length ? `${reached} You also ${ways.length > 1 ? `${ways.slice(0, -1).join(', ')} and ${ways.at(-1)}` : ways[0]}.` : reached;
@@ -119,7 +140,7 @@ export const lines = {
   jumps: p => p.hours >= 1 ? `About ${plural(p.jumps / p.hours, 'jump')} for every hour online.` : 'All in under an hour.'
 };
 export function bedOptions(p) {
-  const n = p.beds, wrong = [n * 3 + 14, Math.round(n * .4) + (n < 5 ? 27 : 0), n * 7 + 51].map(v => v === n ? v + 6 : v);
+  const n = p.beds, wrong = [n * 3 + 14, Math.round(n * 0.4) + (n < 5 ? 27 : 0), n * 7 + 51].map(v => v === n ? v + 6 : v);
   const all = [...new Set([...wrong, n])], shift = n % all.length;
   return [...all.slice(shift), ...all.slice(0, shift)];
 }

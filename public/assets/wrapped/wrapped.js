@@ -18,7 +18,6 @@ function askForCode(text, wrong = false) {
   if (wrong) box.focus();
 }
 
-// The code goes into the fragment, never into a form request, so it stays out of URLs the server sees.
 form.addEventListener('submit', event => {
   event.preventDefault();
   const code = readCode(box.value);
@@ -33,13 +32,20 @@ const picture = src => new Promise((resolve, reject) => {
   image.onerror = () => reject(new Error('Image did not load'));
   image.src = src;
 });
-const icon = id => INVENTORY.has(id) ? `${ICONS}generated/inventory/${id}.png` : ITEMS.has(id) ? `${ICONS}item/${id}.png` : ART.A.filled_map;
 
-// Icons this player needs that are not bundled with the page, plus block textures for the mining chips.
+function icon(id) {
+  if (INVENTORY.has(id)) return `${ICONS}generated/inventory/${id}.png`;
+  if (ITEMS.has(id)) return `${ICONS}item/${id}.png`;
+  return ART.A.filled_map;
+}
+
 function extraIcons(player) {
-  const extra = {};
-  for (const [id] of [...player.mined, ...player.pickedUp]) if (!ART.A[id]) extra[id] = icon(id);
-  for (const [id] of player.mined) if (!ART.A[`t_${id}`]) extra[`t_${id}`] = BLOCKS.has(id) ? `${ICONS}block/${id}.png` : ART.A.t_dirt;
+  const extra = Object.create(null);
+  for (const [id] of [...player.mined, ...player.pickedUp]) if (!Object.hasOwn(ART.A, id)) extra[id] = icon(id);
+  for (const [id] of player.mined) {
+    const key = `t_${id}`;
+    if (!Object.hasOwn(ART.A, key)) extra[key] = BLOCKS.has(id) ? `${ICONS}block/${id}.png` : ART.A.t_dirt;
+  }
   return extra;
 }
 
@@ -52,31 +58,66 @@ async function face(skin) {
   return canvas.toDataURL();
 }
 
-async function open() {
-  const typed = location.hash.slice(1);
-  if (!typed) return askForCode('Run /wrapped on the server to get your code, then type it here.');
-  let code = null;
-  try { code = readCode(decodeURIComponent(typed)); } catch { /* A broken link is treated like a wrong code. */ }
-  if (!code) return askForCode(FORMAT, true);
-  box.value = showCode(code);
+function codeFromFragment(fragment) {
+  try { return readCode(decodeURIComponent(fragment)); }
+  catch { return null; }
+}
+
+async function requestRecord(code) {
   let response;
   try {
     response = await fetch('/api/wrapped', {headers: {authorization: `Bearer ${code}`}, cache: 'no-store', credentials: 'omit'});
-  } catch { return say('We could not reach the server. Check your connection and reload the page.'); }
-  if (response.status === 404) return askForCode('We could not find that code. Check it against /wrapped on the server and try again.', true);
-  if (!response.ok) return say('Wrapped is having trouble right now. Try again in a few minutes.');
-  const player = normalise(await response.json());
-  let skin = player.skin, head;
-  try { head = await face(skin); } catch { skin = '/assets/wrapped/skins/steve.png'; player.slim = false; head = await face(skin); }
-  const [story] = await Promise.all([import('./wrapped-story.js'), document.fonts.load('16px MC').catch(() => null)]);
-  gate.remove();
+  } catch {
+    say('We could not reach the server. Check your connection and reload the page.');
+    return null;
+  }
+  if (response.status === 404) {
+    askForCode('We could not find that code. Check it against /wrapped on the server and try again.', true);
+    return null;
+  }
+  if (!response.ok) {
+    say('Wrapped is having trouble right now. Try again in a few minutes.');
+    return null;
+  }
+  return normalise(await response.json());
+}
+
+async function getPortrait(player) {
+  try { return {SKIN: player.skin, FACE: await face(player.skin)}; }
+  catch {
+    const skin = '/assets/wrapped/skins/steve.png';
+    player.slim = false;
+    return {SKIN: skin, FACE: await face(skin)};
+  }
+}
+
+async function displayStory(player) {
+  const [portrait, story] = await Promise.all([
+    getPortrait(player),
+    import('./wrapped-story.js'),
+    document.fonts.load('16px MC').catch(() => null)
+  ]);
   document.body.classList.remove('waiting');
-  window.wrappedStory = story.start(player, {SKIN: skin, FACE: head, EXTRA: extraIcons(player)});
+  try { window.wrappedStory = story.start(player, {...portrait, EXTRA: extraIcons(player)}); }
+  catch (error) {
+    document.body.classList.add('waiting');
+    throw error;
+  }
+  gate.remove();
   const sounds = document.createElement('script');
   sounds.src = '/assets/wrapped/vendor/sounds.js';
   document.body.append(sounds);
 }
 
+async function open() {
+  const typed = location.hash.slice(1);
+  if (!typed) return askForCode('Run /wrapped on the server to get your code, then type it here.');
+  const code = codeFromFragment(typed);
+  if (!code) return askForCode(FORMAT, true);
+  box.value = showCode(code);
+  const player = await requestRecord(code);
+  if (player) await displayStory(player);
+}
+
 addEventListener('hashchange', () => location.reload());
-// The 3D player library is a deferred classic script, so it has run by the time the document is ready.
 open().catch(error => { console.error('wrapped', error); say('Something went wrong opening your Wrapped. Reload to try again.'); });

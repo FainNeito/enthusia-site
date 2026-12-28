@@ -7,6 +7,7 @@ import {tokenHash, validToken} from '../functions/lib/wrapped/access.js';
 import {SAMPLES} from '../functions/lib/wrapped/samples.js';
 import {onRequest} from '../functions/wrapped/_middleware.js';
 import {readCode, showCode} from '../public/assets/wrapped/wrapped-code.js';
+import {validateSource, validateStyle} from '../public/assets/wrapped/wrapped-dom.js';
 import {BLOCKS, INVENTORY, ITEMS} from '../public/assets/wrapped/wrapped-icons.js';
 import {bedOptions, lines, milestones, normalise, playerType, scenesFor, together} from '../public/assets/wrapped/wrapped-model.js';
 
@@ -126,4 +127,31 @@ test('every listed icon and every picture the page uses is really on the site', 
 test('the public preview build leaves Wrapped out, so it cannot sidestep the off switch', () => {
   assert.match(readFileSync('scripts/build-integration-preview.mjs', 'utf8'), /\[[^\]]*'wrapped'[^\]]*\]\.includes/);
   assert.equal(existsSync('public/preview/wrapped'), false);
+});
+
+test('Wrapped DOM accepts only bundled image sources and safe local image masks', () => {
+  validateSource('/assets/wrapped/img/castle.webp');
+  validateSource('data:image/png;base64,AAAA');
+  validateStyle('-webkit-mask-image:url(/assets/wrapped/img/castle.webp);mask-image:url(data:image/png;base64,AAAA)');
+  validateStyle('--n:14;animation-delay:22ms');
+  for (const unsafe of ['https://other.example/asset.png', '/assets/../wrapped', 'javascript:alert(1)', 'data:text/html;base64,AAAA']) {
+    assert.throws(() => validateSource(unsafe));
+    assert.throws(() => validateStyle('background:url(' + unsafe + ')'));
+  }
+});
+
+test('Wrapped story does not insert parsed player data through unsanitized HTML sinks', () => {
+  const story = readFileSync('public/assets/wrapped/wrapped-story.js', 'utf8');
+  assert.doesNotMatch(story, /\.innerHTML|\.outerHTML|\.insertAdjacentHTML|Math\.random/);
+  const renderer = readFileSync('public/assets/wrapped/wrapped-dom.js', 'utf8');
+  assert.match(renderer, /document\.createTextNode/);
+  assert.match(renderer, /validateSource\(value\)/);
+});
+
+test('a Wrapped database failure stays unavailable without disclosing the error or code', async () => {
+  const env = {WRAPPED_ENABLED: 'true', WRAPPED_DB: {prepare() { throw Error('private database detail'); }}};
+  const response = await ask(env, 'ABCDEFGHJKLM');
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  assert.deepEqual(await response.json(), {error: 'unavailable'});
 });

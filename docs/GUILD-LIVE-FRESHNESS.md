@@ -24,4 +24,8 @@ Current local verification: 624 website tests and 131 HTML page/reference checks
 
 The directory may carry `memberRanks` per guild (LumaGuilds REQ-310): `name`, `priority` and `memberUuids`. When a guild's list is valid, its ranks and members come from the directory and the saved roster sync is not used for that guild. A malformed list is ignored as a whole and the saved sync still applies.
 
-Names come only from players the website already publishes: fresh sources first, then the saved player roster. A member without a public name is counted (`membersUnnamed`) and not named. Player UUIDs are never published.
+Names come from the server first (see Live names below), then from players the website already publishes: fresh sources, then the saved player roster. A member without a known name is counted (`membersUnnamed`) and not named. Player UUIDs are never published.
+
+## Live names, 2026-12-28
+
+The directory may carry `memberNames` per guild (LumaGuilds REQ-311): player UUID to current name. Fain approved publishing guild members' names on 2026-12-28. A name is used only for a UUID in that guild's own valid roster and only when it looks like a Minecraft name (Bedrock names keep their `*` or `.`). It wins over the saved roster, so name changes show up. These members also join the player directory, without statistics when no leaderboard lists them. UUIDs in `memberUuids` and `memberNames` are not added to guild responses.

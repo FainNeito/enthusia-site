@@ -13,7 +13,7 @@ import savedRoster from '../player-roster-capture.js';
 import customAchievementCapture from '../custom-achievement-capture.js';
 import { addPublishedGuildRosters, publicGuildDetails } from '../public-guild-details.js';
 import { readGuildDirectory } from '../../api/leaderboards/[[path]].js';
-import { readLiveGuildDirectory, readPublicLeaderboardPlayers, resolvePublicGuildMembers, withLiveRosters } from '../live-guild-directory.js';
+import { readLiveGuildDirectory, readPublicLeaderboardPlayers, resolvePublicGuildMembers, serverMemberNames, withLiveRosters } from '../live-guild-directory.js';
 import { publicMarketBanners, restoreBackupGuildBanners } from '../guild-banner-source.js';
 import { readPrestige } from '../live-prestige.js';
 import { projectGuildDirectory } from '../guild-directory-source.js';
@@ -256,7 +256,7 @@ async function guildFallback(context, db) {
           if (Number.isFinite(sourceTime) && sourceTime<=Date.now()+300000 && Date.now()-sourceTime<=900000) players=projectSnapshot('players',payload).items;
         }
       } catch { /* Missing player names must not prevent the guild directory from loading. */ }
-      const knownIds=new Set(players.map(player=>player.id.toLowerCase()));
+      const knownIds=new Set([...players.map(player=>player.id.toLowerCase()),...serverMemberNames(full).keys()]);
       const needsMoreNames=full.entries.some(entry=>Array.isArray(entry.memberUuids) &&
         entry.memberUuids.some(id=>typeof id==='string' && !knownIds.has(id.toLowerCase())));
       if (needsMoreNames) players=players.concat(await readPublicLeaderboardPlayers());

@@ -1,11 +1,13 @@
 import { projectSnapshot } from './community/contracts.js';
 import {readPlayerGuildMemberships} from './community/upstream.js';
-import {guildDirectoryRequest, readLiveGuildDirectory} from './live-guild-directory.js';
+import {guildDirectoryRequest, readLiveGuildDirectory, serverMemberNames} from './live-guild-directory.js';
 import {projectGuildDirectory} from './guild-directory-source.js';
 import roster from './player-roster-capture.js';
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const NAME=/^[A-Za-z0-9_. -]{1,40}$/;
 const metric=value=>Number.isFinite(value)&&value>=0&&value<=1e12?value:null;
+
+const projectPlayers=players=>projectSnapshot('players',{items:players.slice(0,1000)}).items;
 
 export function mergePublicPlayerRoster(directory) {
   const players=new Map((directory?.items??[]).map(player=>[player.id.toLowerCase(),player]));
@@ -89,13 +91,24 @@ function associateDirectory(players,directory,now){
     return true;
   } catch {return false;}
 }
+// Guild members the server names, with their current name. New ones join the list without any statistics.
+function addServerNames(players,directory) {
+  const added=[];
+  for(const [id,name] of serverMemberNames(directory)) {
+    const player=players.get(id);
+    if(player){player.name=name;continue;}
+    added.push(id);players.set(id,{id,name,playtime:null,balance:null});
+  }
+  return added;
+}
 export async function enrichStoredPlayerGuilds(snapshot,env,now=Date.now(),fetchImpl=fetch) {
   if(!Array.isArray(snapshot.items)||!guildDirectoryRequest(env))return snapshot;
   const directory=await readLiveGuildDirectory(env,fetchImpl);
   const players=new Map(snapshot.items.filter(player=>UUID.test(player.id)).map(player=>[player.id.toLowerCase(),{...player}]));
+  const added=validDirectoryCapture(directory,now)?addServerNames(players,directory):[];
   if(!associateDirectory(players,directory,now))return snapshot;
   const sourceUpdatedAt=snapshot.sourceUpdatedAt??snapshot.generatedAt??snapshot.updatedAt;
-  return {...snapshot,items:snapshot.items.map(player=>players.get(String(player.id).toLowerCase())??player),
+  return {...snapshot,items:[...snapshot.items.map(player=>players.get(String(player.id).toLowerCase())??player),...projectPlayers(added.map(id=>players.get(id)))],
     sourceUpdatedAt,generatedAt:[snapshot.generatedAt,directory.generatedAt].filter(Boolean).sort().at(-1)};
 }
 export async function readPublicPlayerDirectory(env,now=Date.now(),fetchImpl=fetch) {
@@ -116,12 +129,15 @@ export async function readPublicPlayerDirectory(env,now=Date.now(),fetchImpl=fet
       for(const row of result.items)Object.assign(players.get(row.id),{guildsKnown:true,guildMemberships:row.guildMemberships});
     }
   }
+  let added=[];
   if (guildDirectoryRequest(env)) {
     const directory=await readLiveGuildDirectory(env,fetchImpl);
+    if(validDirectoryCapture(directory,now))added=addServerNames(players,directory);
     if(associateDirectory(players,directory,now))sources.push(directory);
   }
   const updatedAt=sources.map(source=>source.generatedAt).sort()[0];
-  return {...projectSnapshot('players',{items:[...players.values()].slice(0,1000)}),
+  const extra=new Set(added), rows=[...players.values()];
+  return {schemaVersion:1,items:[...projectPlayers(rows.filter(player=>!extra.has(player.id))),...projectPlayers(added.map(id=>players.get(id)))],
     generatedAt:sources.map(source=>source.generatedAt).sort().at(-1),sourceUpdatedAt:updatedAt,
     updatedAt,stale:now-Date.parse(updatedAt)>900000,limited:true,source:'public_leaderboards',
     coverage:{playtime:playtime?.players.length??null,balance:balance?.players.length??null}};

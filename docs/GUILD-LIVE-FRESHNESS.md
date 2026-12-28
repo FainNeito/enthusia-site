@@ -19,3 +19,9 @@ Source base: website main 461f933684768739f1f4c5657f94c2744c4a6006; Guilds main 
 Acceptance still requires focused producer and consumer tests, provider/runtime compatibility, live credential and routing configuration, a real complete player source, privacy review and a separately authorized deployment. No production changes or runtime claims follow from this local work.
 
 Current local verification: 624 website tests and 131 HTML page/reference checks passed on the merged current-main candidate; focused guild/profile tests passed again after the capture contract change. ESLint passed. Provider configuration and live-data acceptance remain outstanding.
+
+## Live ranks, 2026-12-25
+
+The directory may carry `memberRanks` per guild (LumaGuilds REQ-310): `name`, `priority` and `memberUuids`. When a guild's list is valid, its ranks and members come from the directory and the saved roster sync is not used for that guild. A malformed list is ignored as a whole and the saved sync still applies.
+
+Names come only from players the website already publishes: fresh sources first, then the saved player roster. A member without a public name is counted (`membersUnnamed`) and not named. Player UUIDs are never published.

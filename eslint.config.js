@@ -2,7 +2,7 @@ import js from '@eslint/js';
 import globals from 'globals';
 
 export default [
-  { ignores: ["dist/**","public/preview/design-reference/**","wiki-worker-output/**","background-backups/**",".wrangler/**","**/*.cjs","public/assets/skinview3d.js"] },
+  { ignores: ["dist/**","public/preview/design-reference/**","wiki-worker-output/**","public/assets/wrapped/vendor/**","background-backups/**",".wrangler/**","**/*.cjs","public/assets/skinview3d.js"] },
   js.configs.recommended,
   { languageOptions: { ecmaVersion: 2022, sourceType: 'module' } },
   {
@@ -10,11 +10,19 @@ export default [
     languageOptions: { globals: { ...globals.browser } }
   },
   {
-    files: ["functions/**/*.js", "cloudflare/competition-jobs/**/*.js", "cloudflare/community-sync/**/*.js"],
+    files: ["public/assets/wrapped/wrapped-story.js"],
+    languageOptions: { globals: { skinview3d: 'readonly' } }
+  },
+  {
+    files: ["functions/**/*.js", "cloudflare/competition-jobs/**/*.js", "cloudflare/community-sync/**/*.js", "cloudflare/competition-relay/**/*.js"],
     languageOptions: { globals: { ...globals.worker, AbortController: 'readonly', structuredClone: 'readonly' } }
   },
   {
-    files: ["scripts/**/*.mjs", "tests/**/*.mjs", "wiki-worker/**/*.mjs", "cloudflare/market-api/**/*.mjs"],
+    files: ["cloudflare/competition-relay/src/**/*.js"],
+    languageOptions: { globals: { WebSocketPair: "readonly", WebSocketRequestResponsePair: "readonly" } }
+  },
+  {
+    files: ["scripts/**/*.mjs", "tests/**/*.mjs", "wiki-worker/**/*.mjs", "cloudflare/market-api/**/*.mjs", "cloudflare/competition-relay/**/*.mjs"],
     languageOptions: { globals: { ...globals.node, WebSocket: 'readonly' } }
   },
   {

@@ -92,9 +92,11 @@ export async function readPublicLeaderboardPlayers(fetchImpl=fetch){
   } catch {return [];}
 }
 
-// Only resolve names already present in the website's public player snapshot.
-// An incomplete or malformed roster remains unavailable instead of looking complete.
-export function resolvePublicGuildMembers(directory, players) {
+const PLAYER_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const byName=(left,right)=>left.localeCompare(right,'en-US',{sensitivity:'base'});
+
+// Only names the website already publishes. The saved roster fills in players the fresher sources do not list.
+function publicNames(players,savedRoster){
   const known=new Map(), conflicts=new Set();
   for (const player of players) {
     if (typeof player?.id==='string' && typeof player.name==='string' && player.name.trim()) {
@@ -103,12 +105,44 @@ export function resolvePublicGuildMembers(directory, players) {
       known.set(key,player.name);
     }
   }
+  for (const [id,name] of savedRoster) if (!known.has(id.toLowerCase())) known.set(id.toLowerCase(),name);
+  for (const id of conflicts) known.delete(id);
+  return known;
+}
+function memberIds(entry){
+  const ids=entry.memberUuids;
+  if (!Array.isArray(ids) || ids.length>200 || ids.length!==entry.memberCount || ids.some(id=>typeof id!=='string' || !PLAYER_ID.test(id))) return null;
+  const unique=new Set(ids.map(id=>id.toLowerCase()));
+  return unique.size===ids.length ? unique : null;
+}
+function validRank(rank){
+  return typeof rank?.name==='string' && rank.name.trim() && rank.name.length<=48 && Number.isInteger(rank.priority) &&
+    rank.priority>=0 && rank.priority<=1000 && Array.isArray(rank.memberUuids);
+}
+// The plugin's own ranks. A malformed list is ignored as a whole; members without a public name are only counted.
+function liveRoster(ranks,ids,known){
+  if (!Array.isArray(ranks) || !ranks.length || ranks.length>50 || !ranks.every(validRank)) return null;
+  const left=new Set(ids), named=list=>list.filter(id=>known.has(id)).map(id=>known.get(id)).sort(byName);
+  const rankGroups=[];
+  for (const rank of ranks) {
+    const holders=rank.memberUuids.map(id=>String(id).toLowerCase());
+    if (!holders.every(id=>left.delete(id))) return null;
+    rankGroups.push({name:rank.name.trim(),priority:rank.priority,members:named(holders)});
+  }
+  rankGroups.sort((first,second)=>first.priority-second.priority);
+  if (left.size) rankGroups.push({name:'Rank unavailable',priority:null,members:named([...left])});
+  const membersList=rankGroups.flatMap(group=>group.members), unnamed=ids.size-membersList.length;
+  return {rankGroups,membersList,rosterLive:true,...(unnamed ? {membersUnnamed:unnamed} : {})};
+}
+// Without live ranks, an incomplete or malformed roster remains unavailable instead of looking complete.
+export function resolvePublicGuildMembers(directory, players, savedRoster=[]) {
+  const known=publicNames(players,savedRoster);
   return {...directory,entries:directory.entries.map(entry=>{
-    if (!Array.isArray(entry.memberUuids) || entry.memberUuids.length>200 ||
-        entry.memberUuids.length!==entry.memberCount ||
-        entry.memberUuids.some(id=>typeof id!=='string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))) return entry;
-    const ids=entry.memberUuids.map(id=>id.toLowerCase());
-    if (new Set(ids).size!==ids.length || ids.some(id=>!known.has(id) || conflicts.has(id))) return entry;
-    return {...entry,membersList:ids.map(id=>known.get(id))};
+    const ids=memberIds(entry), complete=ids && [...ids].every(id=>known.has(id));
+    return {...entry,liveRoster:ids && liveRoster(entry.memberRanks,ids,known),
+      ...(complete ? {membersList:[...ids].map(id=>known.get(id))} : {})};
   })};
+}
+export function withLiveRosters(projected, entries) {
+  return {...projected,items:projected.items.map((guild,index)=>({...guild,...entries[index].liveRoster}))};
 }

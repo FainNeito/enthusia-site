@@ -16,6 +16,20 @@ server:
   max-request-bytes: 65536
   main-thread-timeout-ms: 4000
 
+# Optional outbound-only transport; keep the server listener on 127.0.0.1.
+outbound:
+  enabled: false
+  url: ""
+  # Prefer ENTHUSIA_COMPETITION_RELAY_CONNECTOR_TOKEN; distinct from both bridge secrets.
+  connector-token: ""
+  # Optional Cloudflare Access Service Auth for the WebSocket upgrade.
+  # Use a connector-specific token, not the website's Access token.
+  access-required: false
+  access-client-id: ""
+  access-client-secret: ""
+  # Prefer ENTHUSIA_COMPETITION_RELAY_ACCESS_CLIENT_ID and
+  # ENTHUSIA_COMPETITION_RELAY_ACCESS_CLIENT_SECRET.
+
 security:
   # Prefer environment variables ENTHUSIA_COMPETITION_BRIDGE_BEARER_TOKEN and
   # ENTHUSIA_COMPETITION_BRIDGE_HMAC_SECRET. When server.enabled=true, both must

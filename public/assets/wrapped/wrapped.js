@@ -48,6 +48,9 @@ async function open() {
   gate.remove();
   document.body.classList.remove('waiting');
   window.wrappedStory = story.start(player, {SKIN: skin, FACE: head, EXTRA: extraIcons(player)});
+  const sounds = document.createElement('script');
+  sounds.src = '/assets/wrapped/vendor/sounds.js';
+  document.body.append(sounds);
 }
 
 addEventListener('hashchange', () => location.reload());

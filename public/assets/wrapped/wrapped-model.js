@@ -25,7 +25,7 @@ export const milestones = km => {
 // These typical values are provisional. Recalculate them from the year-end copy before launch.
 export const TYPICAL = {placed: 20000, kills: 40, letters: 15, mined: 30000, travelled: 900, sold: 60};
 export const TYPES = {
-  overseer: ['The Overseer', 'ender_eye', 'Thousands of kilometres flown, hardly a block mined. You do not grind the world. You watch over it.'],
+  overseer: ['The Overseer', 'ender_eye', 'Hardly a block mined. You do not grind the world. You watch over it.'],
   architect: ['The Architect', 'grass_block', 'You left the world with more blocks standing than you found. Someone is living in your screenshots.'],
   warlord: ['The Warlord', 'netherite_sword', 'Other players check who is online before they leave spawn. You are the reason.'],
   postmaster: ['The Postmaster', 'letter', 'You kept the mail moving, one letter at a time.'],

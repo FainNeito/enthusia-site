@@ -1,11 +1,31 @@
 import {normalise} from './wrapped-model.js';
+import {readCode, showCode} from './wrapped-code.js';
 import * as ART from './wrapped-art.js';
 import {BLOCKS, INVENTORY, ITEMS} from './wrapped-icons.js';
 
-// The link looks like /wrapped/#<token>. A fragment is never sent in the page request or in a referrer.
+// The link looks like /wrapped/#<code>. A fragment is never sent in the page request or in a referrer.
 const ICONS = '/assets/market/minecraft/vanilla/textures/';
 const gate = document.getElementById('gate');
 const say = text => { document.getElementById('gate-text').textContent = text; };
+const form = document.getElementById('gate-form');
+const box = document.getElementById('gate-code');
+const FORMAT = 'That is not a full code. Codes have 12 letters and numbers, like ABCD-EFGH-JKLM, and never use 0, O, 1 or I.';
+
+function askForCode(text, wrong = false) {
+  form.hidden = false;
+  box.setAttribute('aria-invalid', String(wrong));
+  say(text);
+  if (wrong) box.focus();
+}
+
+// The code goes into the fragment, never into a form request, so it stays out of URLs the server sees.
+form.addEventListener('submit', event => {
+  event.preventDefault();
+  const code = readCode(box.value);
+  if (!code) return askForCode(FORMAT, true);
+  if (location.hash === `#${code}`) location.reload();
+  else location.hash = code;
+});
 
 const picture = src => new Promise((resolve, reject) => {
   const image = new Image();
@@ -33,13 +53,17 @@ async function face(skin) {
 }
 
 async function open() {
-  const token = location.hash.slice(1);
-  if (!token) return say('Run /wrapped on the server to get your own private link.');
+  const typed = location.hash.slice(1);
+  if (!typed) return askForCode('Run /wrapped on the server to get your code, then type it here.');
+  let code = null;
+  try { code = readCode(decodeURIComponent(typed)); } catch { /* A broken link is treated like a wrong code. */ }
+  if (!code) return askForCode(FORMAT, true);
+  box.value = showCode(code);
   let response;
   try {
-    response = await fetch('/api/wrapped', {headers: {authorization: `Bearer ${token}`}, cache: 'no-store', credentials: 'omit'});
+    response = await fetch('/api/wrapped', {headers: {authorization: `Bearer ${code}`}, cache: 'no-store', credentials: 'omit'});
   } catch { return say('We could not reach the server. Check your connection and reload the page.'); }
-  if (response.status === 404) return say('This link does not open a Wrapped. Run /wrapped on the server for a new one.');
+  if (response.status === 404) return askForCode('We could not find that code. Check it against /wrapped on the server and try again.', true);
   if (!response.ok) return say('Wrapped is having trouble right now. Try again in a few minutes.');
   const player = normalise(await response.json());
   let skin = player.skin, head;

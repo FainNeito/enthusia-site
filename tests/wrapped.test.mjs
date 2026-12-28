@@ -3,9 +3,10 @@ import {existsSync, readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {test} from 'node:test';
 import {onRequestGet} from '../functions/api/wrapped/index.js';
-import {tokenHash} from '../functions/lib/wrapped/access.js';
+import {tokenHash, validToken} from '../functions/lib/wrapped/access.js';
 import {SAMPLES} from '../functions/lib/wrapped/samples.js';
 import {onRequest} from '../functions/wrapped/_middleware.js';
+import {readCode, showCode} from '../public/assets/wrapped/wrapped-code.js';
 import {BLOCKS, INVENTORY, ITEMS} from '../public/assets/wrapped/wrapped-icons.js';
 import {bedOptions, lines, milestones, normalise, playerType, scenesFor, together} from '../public/assets/wrapped/wrapped-model.js';
 
@@ -36,7 +37,7 @@ test('made-up players are served only where samples are allowed', async () => {
 test('a private link opens only its own record and the database never holds the link', async () => {
   const db = new DatabaseSync(':memory:');
   db.exec(readFileSync('migrations/wrapped/0001_wrapped.sql', 'utf8'));
-  const token = 'a'.repeat(43), other = 'b'.repeat(43);
+  const token = 'ABCDEFGHJKLM', other = 'ABCDEFGHJKLN';
   db.prepare('INSERT INTO wrapped_players (player_uuid, token_hash, record) VALUES (?, ?, ?)').run('u1', await tokenHash(token), '{"v":1,"name":"One"}');
   const env = {WRAPPED_ENABLED: 'true', WRAPPED_DB: {prepare: sql => ({bind: (...values) => ({first: async () => db.prepare(sql).get(...values) ?? null})})}};
   assert.equal((await (await ask(env, token)).json()).name, 'One');
@@ -44,6 +45,23 @@ test('a private link opens only its own record and the database never holds the 
   assert.equal((await ask(env)).status, 404);
   assert.equal(JSON.stringify(db.prepare('SELECT * FROM wrapped_players').all()).includes(token), false);
   assert.equal((await ask({WRAPPED_ENABLED: 'true'}, token)).status, 503);
+});
+
+test('codes match the format the server plugin hands out', async () => {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  for (let code = 0; code < 128; code++) {
+    const character = String.fromCharCode(code);
+    assert.equal(validToken('A'.repeat(11) + character), alphabet.includes(character), JSON.stringify(character));
+  }
+  for (const wrong of ['', 'ABCDEFGHJKL', 'ABCDEFGHJKLMN', 'abcdefghjklm', 'ABCD-EFGH-JKLM', 'ABCDEFGHJKLM\n', 'a'.repeat(43)]) assert.equal(validToken(wrong), false);
+  assert.equal(await tokenHash('ABCDEFGHJKLM'), '3f63d25fcb898ecfd6c2e2322bfdb11f44fe17dd0dc359e70b7246224bb223e9');
+});
+
+test('typed codes are tidied up, and anything else is refused before a request', () => {
+  for (const typed of ['ABCDEFGHJKLM', ' abcd-efgh-jklm ', 'abcd efgh jklm', 'ABCD\u2013EFGH\u2014JKLM', 'AbCd--eFgH jKlM']) assert.equal(readCode(typed), 'ABCDEFGHJKLM');
+  for (const wrong of ['', null, undefined, 'ABCD-EFGH-JKL', 'ABCD-EFGH-JKLMN', 'ABCD-EFGH-JKL0', 'ABCD-EFGH-JKLO', 'ABCD-EFGH-JKL1', 'ABCD-EFGH-JKLI', '<b>EFGHJKLM']) assert.equal(readCode(wrong), null);
+  assert.equal(readCode('sample-veteran'), 'sample-veteran');
+  assert.equal(showCode('ABCDEFGHJKLM'), 'ABCD-EFGH-JKLM');
 });
 
 test('players see only the scenes they earned', () => {

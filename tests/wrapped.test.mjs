@@ -119,7 +119,7 @@ test('every listed icon and every picture the page uses is really on the site', 
   for (const [names, folder] of [[INVENTORY, 'generated/inventory'], [ITEMS, 'item'], [BLOCKS, 'block']]) {
     for (const name of names) assert.ok(existsSync(`${root}${folder}/${name}.png`), `${folder}/${name}`);
   }
-  for (const file of ['wrapped-story.js', 'wrapped-art.js', 'wrapped.css', 'wrapped.js']) {
+  for (const file of ["wrapped-story.js","wrapped-avatar.js","wrapped-effects.js","wrapped-forest.js","wrapped-paper.js","wrapped-scenes-intro.js","wrapped-scenes-travel.js","wrapped-scenes-progress.js","wrapped-scenes-october.js","wrapped-scenes-winter.js","wrapped-scenes-finale.js","wrapped-dom.js","wrapped-art.js","wrapped.css","wrapped.js"]) {
     for (const [path] of readFileSync(`public/assets/wrapped/${file}`, 'utf8').matchAll(/\/assets\/[\w./-]+\.(?:webp|png|otf|js)/g)) assert.ok(existsSync(`public${path}`), `${file}: ${path}`);
   }
 });
@@ -141,7 +141,7 @@ test('Wrapped DOM accepts only bundled image sources and safe local image masks'
 });
 
 test('Wrapped story does not insert parsed player data through unsanitized HTML sinks', () => {
-  for (const file of ['wrapped-story.js', 'wrapped-effects.js', 'wrapped-dom.js']) {
+  for (const file of ["wrapped-story.js","wrapped-avatar.js","wrapped-effects.js","wrapped-forest.js","wrapped-paper.js","wrapped-scenes-intro.js","wrapped-scenes-travel.js","wrapped-scenes-progress.js","wrapped-scenes-october.js","wrapped-scenes-winter.js","wrapped-scenes-finale.js","wrapped-dom.js"]) {
     const source = readFileSync('public/assets/wrapped/' + file, 'utf8');
     assert.doesNotMatch(source, /\.innerHTML|\.outerHTML|\.insertAdjacentHTML|Math\.random/);
   }

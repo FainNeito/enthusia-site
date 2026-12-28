@@ -141,8 +141,10 @@ test('Wrapped DOM accepts only bundled image sources and safe local image masks'
 });
 
 test('Wrapped story does not insert parsed player data through unsanitized HTML sinks', () => {
-  const story = readFileSync('public/assets/wrapped/wrapped-story.js', 'utf8');
-  assert.doesNotMatch(story, /\.innerHTML|\.outerHTML|\.insertAdjacentHTML|Math\.random/);
+  for (const file of ['wrapped-story.js', 'wrapped-effects.js', 'wrapped-dom.js']) {
+    const source = readFileSync('public/assets/wrapped/' + file, 'utf8');
+    assert.doesNotMatch(source, /\.innerHTML|\.outerHTML|\.insertAdjacentHTML|Math\.random/);
+  }
   const renderer = readFileSync('public/assets/wrapped/wrapped-dom.js', 'utf8');
   assert.match(renderer, /document\.createTextNode/);
   assert.match(renderer, /validateSource\(value\)/);

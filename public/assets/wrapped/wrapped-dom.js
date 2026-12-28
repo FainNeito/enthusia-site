@@ -102,5 +102,5 @@ export function randomUnit() {
     crypto.getRandomValues(randomValues);
     nextValue = 0;
   }
-  return randomValues[nextValue++] / 4294967296;
+  return randomValues[nextValue++] / (2 ** 32);
 }

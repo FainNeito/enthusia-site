@@ -13,6 +13,8 @@ The original nine loopback routes, request bytes, permissions, reward provider a
 
 The dedicated Worker is an HTTPS/WSS internet endpoint, **not** an exposed Minecraft bridge port. Its outer authentication rejects unauthenticated clients, and the inner bridge independently re-checks signed requests. Use one isolated Worker and three unique high-entropy secrets per environment. Do not reuse the market, staff or shared SMP Test routes. For an Access-protected hostname, issue distinct Service Auth credentials for the site and connector. Both the website's existing configuration and the connector's opt-in Access settings support the standard headers; the Worker still independently checks the bearer and HMAC. Do not reuse the site's token on Minecraft. Access is not enabled by the example file.
 
+The connector times each request from when it arrives, so the relay itself does not compare the two clocks. The signature check still does, within `security.max-clock-skew-seconds`. If the relay cannot connect, the server log gives the reason, at most every ten minutes unless the reason changes.
+
 ## Local contract test
 
 Build the exact candidate plugin, then run:

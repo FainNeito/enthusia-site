@@ -142,7 +142,6 @@ export class CompetitionRelay {
     if (!socket) return problem("connector_offline", 503);
     if (this.pending.size >= MAX_IN_FLIGHT) return problem("relay_busy", 503);
     const id = crypto.randomUUID();
-    const deadline = Date.now() + TIMEOUT_MS;
     const headers = Object.fromEntries(SIGNED_HEADERS.map(name => [name, request.headers.get(name)]));
     return new Promise(resolve => {
       const finish = (response) => {
@@ -153,7 +152,7 @@ export class CompetitionRelay {
       const timer = setTimeout(() => finish(problem("operation_timeout", 504)), TIMEOUT_MS);
       this.pending.set(id, {socket, finish});
       try {
-        socket.send(JSON.stringify({id, path:url.pathname, deadline, headers, body:b64(bytes)}));
+        socket.send(JSON.stringify({id, path:url.pathname, headers, body:b64(bytes)}));
       } catch {
         finish(problem("connector_offline", 503));
       }

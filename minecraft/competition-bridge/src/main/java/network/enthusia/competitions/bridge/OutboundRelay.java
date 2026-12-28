@@ -5,13 +5,18 @@ import com.google.gson.JsonParser;
 
 import java.net.URI;
 import java.net.ProxySelector;
+import java.net.UnknownHostException;
+import java.nio.channels.UnresolvedAddressException;
+import javax.net.ssl.SSLException;
 import java.security.MessageDigest;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.net.http.WebSocket;
+import java.net.http.WebSocketHandshakeException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
@@ -40,6 +45,9 @@ final class OutboundRelay implements AutoCloseable {
     private static final int MAX_FRAME = 96 * 1024;
     private static final int MAX_RESPONSE = 256 * 1024;
     private static final long HEARTBEAT_TIMEOUT_MS = 45_000;
+    // Just under the Worker's own timeout, so a reply can still be used.
+    static final long REQUEST_BUDGET_MS = 4_300;
+    private static final long WARNING_REPEAT_NANOS = TimeUnit.MINUTES.toNanos(10);
 
     private final URI endpoint;
     private final URI loopback;
@@ -60,6 +68,8 @@ final class OutboundRelay implements AutoCloseable {
     private final AtomicBoolean connecting = new AtomicBoolean();
     private volatile boolean closed;
     private volatile long lastPong;
+    private String lastWarning;
+    private long lastWarningAt;
 
     // Package-private constructor permits a loopback WebSocket fixture. Runtime
     // configuration only permits exact wss:// URLs and the fixed local listener.
@@ -112,14 +122,45 @@ final class OutboundRelay implements AutoCloseable {
                 builder.buildAsync(endpoint, new Listener())
                         .whenComplete((ws, error) -> {
                             connecting.set(false);
-                            if (error != null && !closed) logger.fine("Competition relay unavailable; retrying");
+                            if (error != null && !closed) warnUnavailable(error);
                             if (closed && ws != null) ws.abort();
                         });
             }
         } catch (Exception failure) {
             connecting.set(false);
-            logger.fine("Competition relay connection attempt failed");
+            warnUnavailable(failure);
         }
+    }
+
+    // Says why the relay is down without flooding the log. Never includes exception text, headers or credentials.
+    synchronized void warnUnavailable(Throwable error) {
+        String reason = failureReason(error);
+        long now = System.nanoTime();
+        if (reason.equals(lastWarning) && now - lastWarningAt < WARNING_REPEAT_NANOS) return;
+        lastWarning = reason;
+        lastWarningAt = now;
+        logger.warning("Competition relay cannot connect: " + reason + ". Retrying every few seconds.");
+    }
+
+    private synchronized void clearWarning() { lastWarning = null; }
+
+    private static String failureReason(Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (cause instanceof WebSocketHandshakeException handshake) {
+                int status = handshake.getResponse() == null ? 0 : handshake.getResponse().statusCode();
+                return switch (status) {
+                    case 401 -> "HTTP 401, the connector token was refused";
+                    case 403 -> "HTTP 403, check the Cloudflare Access credentials";
+                    case 404 -> "HTTP 404, check outbound.url";
+                    case 503 -> "HTTP 503, the relay Worker is missing its secrets";
+                    default -> "HTTP " + status;
+                };
+            }
+            if (cause instanceof UnresolvedAddressException || cause instanceof UnknownHostException) return "the outbound.url host was not found";
+            if (cause instanceof SSLException) return "the secure connection failed";
+            if (cause instanceof HttpTimeoutException) return "the connection timed out";
+        }
+        return "network error (" + error.getClass().getSimpleName() + ")";
     }
 
     private final class Listener implements WebSocket.Listener {
@@ -130,6 +171,7 @@ final class OutboundRelay implements AutoCloseable {
                 return;
             }
             lastPong = System.currentTimeMillis();
+            clearWarning();
             logger.info("Competition relay connected (outbound)");
             ws.request(1);
         }
@@ -164,6 +206,9 @@ final class OutboundRelay implements AutoCloseable {
     }
 
     private void accept(WebSocket ws, String frame) {
+        // Measured on this machine only. Comparing clocks with the Worker would refuse
+        // every request once the two differ by about a second.
+        long received = System.nanoTime();
         String id;
         JsonObject request;
         try {
@@ -175,18 +220,21 @@ final class OutboundRelay implements AutoCloseable {
             return;
         }
         try {
-            workers.execute(() -> forward(ws, id, request));
+            workers.execute(() -> forward(ws, id, request, received));
         } catch (RejectedExecutionException error) {
             reply(ws, id, 503, error("relay_busy"));
         }
     }
 
-    private void forward(WebSocket ws, String id, JsonObject request) {
+    private static long remaining(long received) {
+        return REQUEST_BUDGET_MS - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - received);
+    }
+
+    void forward(WebSocket ws, String id, JsonObject request, long received) {
         if (closed || socket.get() != ws) return;
         try {
             String path = request.get("path").getAsString();
-            long remaining = request.get("deadline").getAsLong() - System.currentTimeMillis();
-            if (!ROUTES.contains(path) || remaining <= 0 || remaining > 5000) {
+            if (!ROUTES.contains(path) || remaining(received) <= 0) {
                 reply(ws, id, 400, error("invalid_or_expired_request"));
                 return;
             }
@@ -202,7 +250,7 @@ final class OutboundRelay implements AutoCloseable {
             }
             JsonObject headers = request.getAsJsonObject("headers");
             HttpRequest.Builder builder = HttpRequest.newBuilder(loopback.resolve(path))
-                    .timeout(Duration.ofMillis(Math.max(1, Math.min(4300, remaining))))
+                    .timeout(Duration.ofMillis(Math.max(1, remaining(received))))
                     .POST(HttpRequest.BodyPublishers.ofByteArray(bytes));
             for (String header : HEADERS) {
                 String value = headers.get(header).getAsString();
@@ -211,7 +259,7 @@ final class OutboundRelay implements AutoCloseable {
             }
             // Only the existing loopback handler executes a request and verifies
             // its bearer, HMAC, exact body, timestamp and durable nonce.
-            if (closed || socket.get() != ws || request.get("deadline").getAsLong() <= System.currentTimeMillis()) return;
+            if (closed || socket.get() != ws || remaining(received) <= 0) return;
             HttpResponse<byte[]> result = client.send(builder.build(), HttpResponse.BodyHandlers.ofByteArray());
             if (result.body().length > MAX_RESPONSE) {
                 reply(ws, id, 502, error("response_too_large"));

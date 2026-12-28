@@ -80,6 +80,8 @@ try {
   const body=Buffer.from(JSON.stringify({fixture:true}));
   const signed=(id,bytes,status=200)=>({id,status,body:bytes.toString("base64url"),
     signature:createHmac("sha256",h).update("RESPONSE\n"+id+"\n"+status+"\n"+createHash("sha256").update(bytes).digest("base64url")).digest("base64url")});
+  // The Minecraft host's clock may differ from Cloudflare's, so no wall-clock deadline is sent.
+  assert.deepEqual(Object.keys(req).sort(),["body","headers","id","path"]);
   ws.send(JSON.stringify({...signed(req.id,body),signature:"A".repeat(43)}));
   assert.equal((await pending).status,502);
   frame=next();pending=send();req=await frame;

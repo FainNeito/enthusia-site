@@ -9,7 +9,7 @@ class Markup {
   repeat(length) { return Array.from({length}, () => this); }
 }
 
-export const html = (parts, ...values) => new Markup(parts, values);
+export const authoredTemplate = (parts, ...values) => new Markup(parts, values);
 const slot = /\uE000(\d+)\uE001/g;
 const placeholder = index => '\uE000' + index + '\uE001';
 const imageSource = /^(?:\/assets\/[\w./-]+|data:image\/(?:png|webp|jpeg);base64,[A-Za-z0-9+/=]+)$/;

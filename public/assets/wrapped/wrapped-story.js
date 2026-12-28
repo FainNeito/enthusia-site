@@ -8,9 +8,9 @@ import {makeOctoberScenes} from "./wrapped-scenes-october.js";
 import {makeWinterScenes} from "./wrapped-scenes-winter.js";
 import {makeFinaleScenes} from "./wrapped-scenes-finale.js";
 import {makeEffects} from './wrapped-effects.js';
-import {html, replaceMarkup, prependMarkup, randomUnit} from './wrapped-dom.js';
+import {authoredTemplate, replaceMarkup, prependMarkup, randomUnit} from './wrapped-dom.js';
 import * as ART from './wrapped-art.js';
-import {label, lines, plural, scenesFor, TYPES} from './wrapped-model.js';
+import {label, lines, plural, scenesFor, selectScene, TYPES} from './wrapped-model.js';
 
 function metricsFor(ME){
 const HOURS=Math.round(ME.hours),DAYS=Math.ceil(HOURS/24),CLOCKS=Math.max(1,Math.min(116,HOURS<24?HOURS:DAYS)),GMAX=Math.max(20,Math.ceil(HOURS*2.2/10)*10),GUESS=GMAX>500?Math.round(GMAX*0.23/10)*10:Math.round(GMAX*0.23);
@@ -24,7 +24,7 @@ return {HITS,TYPE,TAUNT,CARD};
 
 function artFor(FACE,EXTRA){
 const A=Object.assign(Object.create(null), ART.A, EXTRA, {me:FACE});const HD=Object.assign(Object.create(null),ART.HD),H3=Object.assign(Object.create(null),ART.H3);
-const im=(n,c='',alt='')=>html(["<img class=\"i ","\" src=\"","\" alt=\"","\" draggable=\"false\">"], c, HD[n]||A[n], alt),pic=Object.create(null);for(const n in A){pic[n]=new Image();pic[n].src=A[n]}
+const im=(n,c='',alt='')=>authoredTemplate(["<img class=\"i ","\" src=\"","\" alt=\"","\" draggable=\"false\">"], c, HD[n]||A[n], alt),pic=Object.create(null);for(const n in A){pic[n]=new Image();pic[n].src=A[n]}
 return {A,HD,H3,im,pic};
 }
 
@@ -96,35 +96,35 @@ T('ENTHUSIA',L+130,118,64,'#fff1cf',1);const e=g.measureText('ENTHUSIA ').width;
 rows.forEach((p,i)=>{const y=232+i*112,m=ic[i],f=72/Math.max(m.width,m.height);g.imageSmoothingEnabled=m.width>72;g.drawImage(m,L+130,y-52,m.width*f,m.height*f);T(p.querySelector('span').textContent,L+232,y,40,'#fff6e0');T(p.querySelector('b').textContent,W-70,y+4,56,'#ffdb2e',0,'right')});
 T('enthusia.info',W-70,H-44,32,'#fff1cf',0,'right');g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(cr,L-105,H/2-105,210,210);
 g.strokeStyle='#4a0b08';g.lineWidth=20;g.strokeRect(0,0,W,H);g.strokeStyle='#ffcf1f';g.lineWidth=6;g.strokeRect(13,13,W-26,H-26);return new Promise((ok,no)=>o.toBlob(b=>b?ok(b):no(new Error('empty')),'image/png'))};
-const page=h=>{replaceMarkup(box, html(["<div class=\"in\">","</div>"],h));box.scrollTop=0;return box.firstChild},add=(r,h)=>{const d=document.createElement('div');replaceMarkup(d, h);const e=d.firstElementChild;e.classList.add('pop');r.append(e);return e},say=(r,t)=>{const e=add(r,html(["<p class=\"say\" role=\"status\"></p>"]));e.textContent=t;e.scrollIntoView({block:'nearest',behavior:calm?'auto':'smooth'});return e};
+const page=h=>{replaceMarkup(box, authoredTemplate(["<div class=\"in\">","</div>"],h));box.scrollTop=0;return box.firstChild},add=(r,h)=>{const d=document.createElement('div');replaceMarkup(d, h);const e=d.firstElementChild;e.classList.add('pop');r.append(e);return e},say=(r,t)=>{const e=add(r,authoredTemplate(["<p class=\"say\" role=\"status\"></p>"]));e.textContent=t;e.scrollIntoView({block:'nearest',behavior:calm?'auto':'smooth'});return e};
 const ready=()=>{$('#next').classList.add('go')};
 const bgs=['castle','camp','season','end','sky','tunnel','arena','cabin','hween','grove','grove','winter','xmas','hall','end','globe','castle'],setBg=n=>B.forEach(b=>b.classList.toggle('on',b.dataset.n===n));
-replaceMarkup($('#bgs'), [...new Set([...bgs,'throne'])].map(n=>html(["<img class=\"bg\" data-n=\"","\" src=\"/assets/wrapped/img/",".webp\" alt=\"\">"], n, n)));
+replaceMarkup($('#bgs'), [...new Set([...bgs,'throne'])].map(n=>authoredTemplate(["<img class=\"bg\" data-n=\"","\" src=\"/assets/wrapped/img/",".webp\" alt=\"\">"], n, n)));
 
 // a walk through dated milestones: drag the world, or step from stop to stop
 // a chapter is one advancements window: a column per month, gold frames for what this player did
-const chap=(title,cl,cols,L)=>{const M=[];L.forEach((x,i)=>{const m=x[0].split(' ')[0];(M.find(q=>q[0]===m)||(M.push([m,[]]),M[M.length-1]))[1].push(i)});const mine=L.filter(x=>x[5]).length,r=page(html(["<h2 tabindex=\"-1\">","</h2><div class=\"adv ","\" style=\"--cols:","\"><div class=\"hd\"><span>Advancements</span><span>"," of "," yours</span></div><div class=\"pn\">","</div></div><div class=\"advd\"><div class=\"av\" id=\"a\"></div><div class=\"adt\" id=\"ct\" aria-live=\"polite\"></div></div>"], title, cl, cols, mine, L.length, M.map(q=>html(["<div class=\"mo\"><b>","</b><div class=\"nd","\">","</div></div>"], q[0], q[1].length>3?' two':'', q[1].map(i=>html(["<button class=\"ad","\" data-i=\"","\" aria-pressed=\"false\" aria-label=\"",", ","","\">","</button>"], L[i][5]?' me':'', i, L[i][0], L[i][2], L[i][5]?', yours':'', im(L[i][1]))))))),N=[...r.querySelectorAll('.ad')];av.in($('#a'),'idle');let cur=-1;
-const show=(i,tap)=>{if(i===cur)return;cur=i;const x=L[i];N.forEach(n=>n.setAttribute('aria-pressed',+n.dataset.i===i));$('#ct').className='adt'+(x[5]?' me':'');replaceMarkup($('#ct'), html(["<b><span>","</span><span>","</span></b><p>","</p>",""], x[2], x[0], x[3], x[5]?html(["<p>","</p>"], x[5]):''));setBg(x[4]);if(tap){sfx(x[5]?'orb':'click',0.4);if(x[5]){burst(N.find(n=>+n.dataset.i===i),x[1],7,5);av.do('win');later(()=>av.do('idle'),1500)}else av.do('talk')}};
+const chap=(title,cl,cols,L)=>{const M=[];L.forEach((x,i)=>{const m=x[0].split(' ')[0];(M.find(q=>q[0]===m)||(M.push([m,[]]),M[M.length-1]))[1].push(i)});const mine=L.filter(x=>x[5]).length,r=page(authoredTemplate(["<h2 tabindex=\"-1\">","</h2><div class=\"adv ","\" style=\"--cols:","\"><div class=\"hd\"><span>Advancements</span><span>"," of "," yours</span></div><div class=\"pn\">","</div></div><div class=\"advd\"><div class=\"av\" id=\"a\"></div><div class=\"adt\" id=\"ct\" aria-live=\"polite\"></div></div>"], title, cl, cols, mine, L.length, M.map(q=>authoredTemplate(["<div class=\"mo\"><b>","</b><div class=\"nd","\">","</div></div>"], q[0], q[1].length>3?' two':'', q[1].map(i=>authoredTemplate(["<button class=\"ad","\" data-i=\"","\" aria-pressed=\"false\" aria-label=\"",", ","","\">","</button>"], L[i][5]?' me':'', i, L[i][0], L[i][2], L[i][5]?', yours':'', im(L[i][1]))))))),N=[...r.querySelectorAll('.ad')];av.in($('#a'),'idle');let cur=-1;
+const show=(i,tap)=>{if(i===cur)return;cur=i;const x=L[i];N.forEach(n=>n.setAttribute('aria-pressed',+n.dataset.i===i));$('#ct').className='adt'+(x[5]?' me':'');replaceMarkup($('#ct'), authoredTemplate(["<b><span>","</span><span>","</span></b><p>","</p>",""], x[2], x[0], x[3], x[5]?authoredTemplate(["<p>","</p>"], x[5]):''));setBg(x[4]);if(tap){sfx(x[5]?'orb':'click',0.4);if(x[5]){burst(N.find(n=>+n.dataset.i===i),x[1],7,5);av.do('win');later(()=>av.do('idle'),1500)}else av.do('talk')}};
 $('.pn',r).onclick=e=>{const b=e.target.closest('.ad');if(b)show(+b.dataset.i,true)};N.forEach(n=>{n.onpointerenter=e=>{if(e.pointerType==='mouse')show(+n.dataset.i)};if(!calm){n.classList.add('in0');n.style.animationDelay=+n.dataset.i*70+'ms';if(L[+n.dataset.i][5])sfx('orb',0.35,0.8+n.dataset.i*0.06,+n.dataset.i*0.07)}});
 show(L.findIndex(x=>x[5])<0?0:L.findIndex(x=>x[5]));sfx('toast',0.4);ready()};
 const CH1=firstChapter(ME,f),CH2=secondChapter(ME);
 const BT=Object.fromEntries(Object.entries(ART.BT).map(([k,v])=>{const i=new Image();i.src=v;return[k,i]}));
-const loot=()=>{const L=ME.pickedUp.map(([n,c])=>[n,label(n),c]),r=page(html(["<h2 tabindex=\"-1\">What did you pick up most?</h2><div class=\"duo\"><div class=\"av\" id=\"a\"></div><button class=\"chest\" id=\"c\" aria-label=\"Open the chest\">","</button></div><p>Tap the chest</p>"], im('chest')));av.in($('#a'),'peek');$('#c').onclick=()=>{const c=$('#c');sfx('chest',0.8,rp(0.9,1));sfx('fall',0.35,1,0.5);av.do('amazed');av.jump();$('#a').classList.add('s');c.onclick=null;c.style.animation='none';burst(c,L.map(x=>x[0]),45,11);c.style.width='84px';r.children[2].remove();$('h2',r).textContent=(L.length>1?'Your top '+['two','three','four','five'][L.length-2]:'Your top pick');const l=add(r,html(["<div class=\"loot\"></div>"]));L.slice().reverse().forEach((x,i)=>later(()=>{av.do('talk');av.hold(x[0]);sfx('pop',0.45,0.8+i*0.18);prependMarkup(l, html(["<div><u style=\"width:","%\"></u>","<span>","</span><b>","</b></div>"], x[2]/L[0][2]*100, im(x[0]), x[1], f(x[2])));if(i===L.length-1){av.do('cheer');sfx('level',0.5,1,0.15);say(r,lines.loot(ME));ready()}},500+i*550))}};
+const loot=()=>{const L=ME.pickedUp.map(([n,c])=>[n,label(n),c]),r=page(authoredTemplate(["<h2 tabindex=\"-1\">What did you pick up most?</h2><div class=\"duo\"><div class=\"av\" id=\"a\"></div><button class=\"chest\" id=\"c\" aria-label=\"Open the chest\">","</button></div><p>Tap the chest</p>"], im('chest')));av.in($('#a'),'peek');$('#c').onclick=()=>{const c=$('#c');sfx('chest',0.8,rp(0.9,1));sfx('fall',0.35,1,0.5);av.do('amazed');av.jump();$('#a').classList.add('s');c.onclick=null;c.style.animation='none';burst(c,L.map(x=>x[0]),45,11);c.style.width='84px';r.children[2].remove();$('h2',r).textContent=(L.length>1?'Your top '+['two','three','four','five'][L.length-2]:'Your top pick');const l=add(r,authoredTemplate(["<div class=\"loot\"></div>"]));L.slice().reverse().forEach((x,i)=>later(()=>{av.do('talk');av.hold(x[0]);sfx('pop',0.45,0.8+i*0.18);prependMarkup(l, authoredTemplate(["<div><u style=\"width:","%\"></u>","<span>","</span><b>","</b></div>"], x[2]/L[0][2]*100, im(x[0]), x[1], f(x[2])));if(i===L.length-1){av.do('cheer');sfx('level',0.5,1,0.15);say(r,lines.loot(ME));ready()}},500+i*550))}};
 
 // a small block forest, traced per pixel; each block face takes one light level, falling by one per block from the torch
 const forest=makeForest();
 // every scene is a layer of wrapping paper: base, light text?, printed icons, ribbon marker, crimson ribbon?
 const {PP,wrap}=makeWrapping({$, ME, box, calm, cv, effects, later, pic, sfx});
-const S=[
+const S=Object.freeze([
 ...makeIntroScenes({$, CH1, CLOCKS, DAYS, GMAX, GUESS, HOURS, ME, TAUNT, av, burst, calm, chap, count, f, go:(...args)=>go(...args), later, page, ready, rp, say, sfx, wrap}),
 ...makeTravelScenes({$, ME, add, av, burst, f, generation:()=>gen, im, later, mid, page, portal, put, ready, rp, say, sfx, snd, works}),
 ...makeProgressScenes({$, A, CH2, HITS, HOURS, MAT, ME, add, av, box, burst, calm, chap, count, f, im, later, loot, page, ready, rp, say, setBg, sfx}),
 ...makeOctoberScenes({$, A, ME, av, burst, calm, f, forest, generation:()=>gen, im, later, page, ready, rp, say, sfx}),
 ...makeWinterScenes({$, A, HD, ME, TYPE, add, av, burst, calm, f, generation:()=>gen, im, later, page, ready, rp, say, sfx, works}),
 ...makeFinaleScenes({$, BOARD_HASH_X, BOARD_HASH_Y, BT, CARD, ME, TYPE, add, av, burst, calm, cardPic, go:(...args)=>go(...args), im, later, page, ready, rp, say, sfx, works, wrap})
-];
-let ORD=[],dots=[];const B=[...document.querySelectorAll('.bg')],order=()=>{ORD=scenesFor(ME);replaceMarkup($('#dots'), Array.from({length:ORD.length},()=>html(["<i></i>"])));dots=[...$('#dots').children]};order();
-const mark=n=>dots.forEach((d,i)=>{replaceMarkup(d, i===n&&n?im(PP[ORD[n]][3]):'')}),go=(n,first)=>{if(n<0||n>=ORD.length)return;at=n;const k=ORD[n];gen++;snd.hush();timers.forEach(clearTimeout);timers=[];$('#next').classList.remove('go');setBg(bgs[k]);$('main').classList.remove('dark');effects.setScene(k);dots.forEach((d,i)=>d.classList.toggle('on',i<=n));mark(n);$('#prev').disabled=!n;$('#next').disabled=n===ORD.length-1;S[k]();wrap.to(k);if(!first){const h=$('h1,h2',box);h&&h.focus({preventScroll:true})}};
+ ]);
+let ORD=[],dots=[];const B=[...document.querySelectorAll('.bg')],order=()=>{ORD=scenesFor(ME);replaceMarkup($('#dots'), Array.from({length:ORD.length},()=>authoredTemplate(["<i></i>"])));dots=[...$('#dots').children]};order();
+const mark=n=>dots.forEach((d,i)=>{replaceMarkup(d, i===n&&n?im(PP[ORD[n]][3]):'')}),go=(n,first)=>{const selected=selectScene(ORD,S,n);if(!selected)return;const {index:k,run}=selected;at=n;gen++;snd.hush();timers.forEach(clearTimeout);timers=[];$('#next').classList.remove('go');setBg(bgs[k]);$('main').classList.remove('dark');effects.setScene(k);dots.forEach((d,i)=>d.classList.toggle('on',i<=n));mark(n);$('#prev').disabled=!n;$('#next').disabled=n===ORD.length-1;run();wrap.to(k);if(!first){const h=$('h1,h2',box);h&&h.focus({preventScroll:true})}};
 $('#prev').onclick=()=>{go(at-1);sfx('click',0.5)};$('#next').onclick=()=>{go(at+1);sfx('click',0.5)};
 addEventListener('keydown',e=>{if(e.target.type==='range')return;if(e.key==='ArrowRight')go(at+1);if(e.key==='ArrowLeft')go(at-1)});
 {const t=$('#ttl'),up=()=>{const h=$('h2',box);t.textContent=h?h.textContent:''};new MutationObserver(up).observe(box,{childList:true,subtree:true,characterData:true});up()}

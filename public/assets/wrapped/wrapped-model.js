@@ -144,3 +144,12 @@ export function bedOptions(p) {
   const all = [...new Set([...wrong, n])], shift = n % all.length;
   return [...all.slice(shift), ...all.slice(0, shift)];
 }
+
+/** Resolve an allowed narrative position to a fixed scene callback. Reject malformed or out-of-range indexes. */
+export function selectScene(order, handlers, position) {
+  if (!Number.isInteger(position) || position < 0 || position >= order.length) return null;
+  const index = order[position];
+  if (!Number.isInteger(index) || index < 0 || index >= handlers.length) return null;
+  const run = handlers.at(index);
+  return typeof run === 'function' ? {index, run} : null;
+}

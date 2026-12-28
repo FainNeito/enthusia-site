@@ -76,7 +76,8 @@ const addSwing=g=>{
   return 2.3;
 };
 const spring=(c,g,n,h,fast)=>{
-  const S=SP[KIND(c)],air=/^(y|py)$/.test(c)?1.9:1,w=S[0]*air*(/^(rax|ty|tx)$/.test(c)?fast:1),z=/^(y|py)$/.test(c)?0.95:S[1];
+  const S=SP[KIND(c)],vertical=c==='y'||c==='py',swift=c==='rax'||c==='ty'||c==='tx';
+  const air=vertical?1.9:1,w=S[0]*air*(swift?fast:1),z=vertical?0.95:S[1];
   for(let i=0;i<n;i++){vel[c]+=(w*w*(g[c]-cur[c])-2*z*w*vel[c])*h;cur[c]+=vel[c]*h}
 };
 const integrate=(g,dt,snap,fast)=>{

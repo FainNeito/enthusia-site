@@ -9,7 +9,7 @@ import {onRequest} from '../functions/wrapped/_middleware.js';
 import {readCode, showCode} from '../public/assets/wrapped/wrapped-code.js';
 import {validateSource, validateStyle} from '../public/assets/wrapped/wrapped-dom.js';
 import {BLOCKS, INVENTORY, ITEMS} from '../public/assets/wrapped/wrapped-icons.js';
-import {bedOptions, lines, milestones, normalise, playerType, scenesFor, together} from '../public/assets/wrapped/wrapped-model.js';
+import {bedOptions, lines, milestones, normalise, playerType, scenesFor, selectScene, together} from '../public/assets/wrapped/wrapped-model.js';
 
 const ask = (env, token) => onRequestGet({env, request: new Request('https://enthusia.info/api/wrapped', {headers: token ? {authorization: `Bearer ${token}`} : {}})});
 const veteran = normalise(SAMPLES['sample-veteran']);
@@ -156,4 +156,14 @@ test('a Wrapped database failure stays unavailable without disclosing the error 
   assert.equal(response.status, 503);
   assert.equal(response.headers.get('cache-control'), 'private, no-store');
   assert.deepEqual(await response.json(), {error: 'unavailable'});
+});
+
+test('scene dispatch resolves only valid integer positions and installed callbacks', () => {
+  const scenes = Object.freeze([() => 'intro', () => 'next']);
+  const chosen = selectScene([1, 0], scenes, 0);
+  assert.equal(chosen.index, 1);
+  assert.equal(chosen.run(), 'next');
+  for (const position of [-1, 2, 0.5, '0', NaN, 'constructor']) assert.equal(selectScene([1, 0], scenes, position), null);
+  for (const index of [-1, 2, 0.5, '0', 'constructor']) assert.equal(selectScene([index], scenes, 0), null);
+  assert.equal(selectScene([0], [null], 0), null);
 });

@@ -93,9 +93,21 @@ export async function readPublicLeaderboardPlayers(fetchImpl=fetch){
 }
 
 const PLAYER_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PLAYER_NAME=/^[*.]?[A-Za-z0-9_]{1,24}$/;
 const byName=(left,right)=>left.localeCompare(right,'en-US',{sensitivity:'base'});
 
-// Only names the website already publishes. The saved roster fills in players the fresher sources do not list.
+// Current names the server sends for a guild's own members. Anything else in the list is ignored.
+export function serverMemberNames(directory){
+  const names=new Map();
+  for (const entry of directory?.entries??[]) {
+    const sent=entry.memberNames, ids=memberIds(entry);
+    if (!ids || !sent || typeof sent!=='object' || Array.isArray(sent)) continue;
+    for (const [id,name] of Object.entries(sent))
+      if (ids.has(id.toLowerCase()) && typeof name==='string' && PLAYER_NAME.test(name)) names.set(id.toLowerCase(),name);
+  }
+  return names;
+}
+// Names the website already publishes, used where the server sent none. The saved roster fills in players the fresher sources do not list.
 function publicNames(players,savedRoster){
   const known=new Map(), conflicts=new Set();
   for (const player of players) {
@@ -119,7 +131,7 @@ function validRank(rank){
   return typeof rank?.name==='string' && rank.name.trim() && rank.name.length<=48 && Number.isInteger(rank.priority) &&
     rank.priority>=0 && rank.priority<=1000 && Array.isArray(rank.memberUuids);
 }
-// The plugin's own ranks. A malformed list is ignored as a whole; members without a public name are only counted.
+// The plugin's own ranks. A malformed list is ignored as a whole; members without a known name are only counted.
 function liveRoster(ranks,ids,known){
   if (!Array.isArray(ranks) || !ranks.length || ranks.length>50 || !ranks.every(validRank)) return null;
   const left=new Set(ids), named=list=>list.filter(id=>known.has(id)).map(id=>known.get(id)).sort(byName);
@@ -136,7 +148,7 @@ function liveRoster(ranks,ids,known){
 }
 // Without live ranks, an incomplete or malformed roster remains unavailable instead of looking complete.
 export function resolvePublicGuildMembers(directory, players, savedRoster=[]) {
-  const known=publicNames(players,savedRoster);
+  const known=new Map([...publicNames(players,savedRoster),...serverMemberNames(directory)]);
   return {...directory,entries:directory.entries.map(entry=>{
     const ids=memberIds(entry), complete=ids && [...ids].every(id=>known.has(id));
     return {...entry,liveRoster:ids && liveRoster(entry.memberRanks,ids,known),

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readLiveGuildDirectory,readPublicLeaderboardPlayers,resolvePublicGuildMembers,withLiveRosters} from '../functions/lib/live-guild-directory.js';
+import {readLiveGuildDirectory,readPublicLeaderboardPlayers,resolvePublicGuildMembers,serverMemberNames,withLiveRosters} from '../functions/lib/live-guild-directory.js';
 
 const env={GUILDS_DIRECTORY_API_URL:'https://guilds.example/api/community/guild-directory',GUILDS_API_BEARER:'test-secret'};
 const revision='a'.repeat(64);
@@ -81,4 +81,17 @@ test('a feed cannot supply names or groups of its own',()=>{
   const entry={id:'guild',name:'Guild',memberCount:1,memberUuids:[stranger],liveRoster:{rankGroups:[{name:'x',members:['Private']}]}};
   const {entries}=resolvePublicGuildMembers({entries:[entry]},names);
   assert.deepEqual(withLiveRosters({items:[{id:'guild'}]},entries).items,[{id:'guild'}]);
+});
+test('names the server sends win over older ones, and only for that guild\'s own members',()=>{
+  const ranks=[rank('Owner',0,[boss]),rank('Member',1,[zed,stranger])];
+  const entry={id:'guild',memberCount:3,memberUuids:[boss,zed,stranger],memberRanks:ranks,memberNames:{[boss.toUpperCase()]:'Renamed',[stranger]:'*New_Bedrock',[amy]:'NotAMember'}};
+  const {liveRoster}=resolvePublicGuildMembers({entries:[entry]},[...names,{id:boss,name:'Other'}]).entries[0];
+  assert.deepEqual(liveRoster.membersList,['Renamed','*New_Bedrock','zed']);assert.equal(liveRoster.membersUnnamed,undefined);
+  assert.deepEqual([...serverMemberNames({entries:[entry]}).keys()],[boss,stranger]);
+});
+test('unusable server names are ignored one by one',()=>{
+  for(const memberNames of [null,'x',['Boss'],{[boss]:'<b>x</b>'},{[boss]:'two words'},{[boss]:''},{[boss]:7},{[boss]:'x'.repeat(30)}])
+    assert.equal(serverMemberNames({entries:[{memberCount:1,memberUuids:[boss],memberNames}]}).size,0);
+  assert.equal(serverMemberNames({entries:[{memberCount:2,memberUuids:[boss],memberNames:{[boss]:'Boss'}}]}).size,0);
+  assert.equal(serverMemberNames(null).size,0);
 });

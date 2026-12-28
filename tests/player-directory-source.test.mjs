@@ -45,3 +45,19 @@ test('fresh authoritative guild capture updates stored profiles without refreshi
   const result=await enrichStoredPlayerGuilds(snapshot,{GUILDS_DIRECTORY_API_URL:'https://guilds.example/directory',GUILDS_API_BEARER:'secret'},now,async()=>Response.json(payload));
   assert.equal(result.items[0].guildMemberships[0].name,'Current');assert.equal(result.sourceUpdatedAt,old);assert.equal(result.generatedAt,at);
 });
+
+test('guild members the server names join both player lists, and renamed players get their current name',async()=>{
+  const {enrichStoredPlayerGuilds,mergePublicPlayerRoster}=await import('../functions/lib/player-directory-source.js');
+  const guild='20000000-0000-4000-8000-000000000002',env={BALANCE_LEADERBOARDS:bucket({generatedAt:at,players:[{uuid:a,username:'Player',value:5}]}),GUILDS_DIRECTORY_API_URL:'https://guilds.example/directory',GUILDS_API_BEARER:'secret'};
+  const payload={generatedAt:at,directoryRevision:'a'.repeat(64),total:1,offset:0,nextOffset:null,entries:[{id:guild,name:'Guild',memberCount:2,memberUuids:[a,b],memberNames:{[a]:'Renamed',[b]:'*Newcomer'}}]};
+  const fetcher=async()=>Response.json(payload);
+  const live=mergePublicPlayerRoster(await readPublicPlayerDirectory(env,now,fetcher));
+  const stored=await enrichStoredPlayerGuilds({generatedAt:at,items:[{id:a,name:'Player',balance:5}]},env,now,fetcher);
+  for(const {items} of [live,stored]) {
+    const find=id=>items.filter(player=>player.id===id);
+    assert.equal(find(a).length,1);assert.equal(find(a)[0].name,'Renamed');assert.equal(find(a)[0].balance,5);
+    assert.equal(find(b).length,1);assert.equal(find(b)[0].name,'*Newcomer');assert.equal(find(b)[0].playtime,null);assert.equal(find(b)[0].guildMemberships[0].name,'Guild');
+  }
+  const stale=await readPublicPlayerDirectory(env,now,async()=>Response.json({...payload,generatedAt:new Date(now-3600000).toISOString()}));
+  assert.deepEqual(stale.items.map(player=>player.name),['Player']);
+});

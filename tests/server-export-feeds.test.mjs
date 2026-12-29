@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
 import {handleCommunity} from '../functions/lib/community/service.js';
 import {storeMirror} from '../functions/lib/koth-storage.js';
+import {guildQuestPreview} from '../scripts/guild-quests-preview-data.mjs';
 
 const secret='w'.repeat(32), path='/api/community/ingest';
 let nonces=0;
@@ -70,6 +71,53 @@ test('the community key retains bounty access but cannot publish monthly votes',
   assert.equal((await send(env,votes(now,[{name:'InvalidWriter',votes:99}]),{key:communityKey})).status,401);
   assert.equal((await send(env,votes(now,[{name:'AuthorizedWriter',votes:5}]))).status,200);
   assert.deepEqual((await read(env,'monthly-votes')).items,[{name:'AuthorizedWriter',votes:5}]);
+});
+
+test('signed guild quests keep using D1 with a mirror bucket present',async()=>{
+  const queries=[];
+  const db={
+    prepare(query){return {bind(...args){return {query,args};}};},
+    async batch(statements){queries.push(...statements);return statements.map(()=>({meta:{changes:1}}));}
+  };
+  const communityKey='c'.repeat(32),env={...site(),COMMUNITY_DB:db,COMMUNITY_INGEST_SECRET:communityKey};
+  const input=guildQuestPreview();
+  assert.equal((await send(env,input,{key:communityKey})).status,200);
+  assert.equal(queries.length,3);
+  assert.match(queries[0].query,/INSERT INTO community_nonces/);
+  assert.match(queries[1].query,/INSERT INTO community_snapshots/);
+  assert.equal(queries[1].args[0],'guildquests');
+  assert.equal(await env.EVENTS_DATA.get('community/guildquests.json'),null);
+});
+
+test('existing OIDC guild quest and vote mirrors still reach R2',async()=>{
+  const algorithm={name:'RSASSA-PKCS1-v1_5',hash:'SHA-256',modulusLength:2048,publicExponent:new Uint8Array([1,0,1])};
+  const keys=await crypto.subtle.generateKey(algorithm,true,['sign','verify']);
+  const jwk=await crypto.subtle.exportKey('jwk',keys.publicKey);
+  const realFetch=globalThis.fetch;
+  const env=site();
+  const now=Math.floor(Date.now()/1000);
+  const encode=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
+  async function oidcSend(input,workflow){
+    const claims={iss:'https://token.actions.githubusercontent.com',aud:'https://enthusia.info/api/community/ingest/'+input.kind,
+      repository_id:'1321388518',repository_owner_id:'208424056',workflow_ref:'wsg138/Enthusia-Server/.github/workflows/'+workflow+'.yml@refs/heads/main',
+      ref:'refs/heads/main',event_name:'schedule',iat:now,nbf:now,exp:now+300,jti:'unit-test-oidc-nonce-'+input.kind};
+    const content=encode({alg:'RS256',kid:'unit'})+'.'+encode(claims);
+    const signature=Buffer.from(await crypto.subtle.sign(algorithm,keys.privateKey,Buffer.from(content))).toString('base64url');
+    return handleCommunity({env,params:{path:'ingest'},request:new Request('https://enthusia.info'+path,{method:'POST',body:JSON.stringify(input),headers:{
+      'content-type':'application/json',authorization:'Bearer '+content+'.'+signature}})});
+  }
+  globalThis.fetch=async(url,options)=>{
+    assert.equal(url,'https://token.actions.githubusercontent.com/.well-known/jwks');
+    assert.equal(options.redirect,'manual');
+    return Response.json({keys:[{...jwk,kid:'unit'}]});
+  };
+  try{
+    assert.equal((await oidcSend(guildQuestPreview(),'community-feed-sync')).status,200);
+    assert.ok(await env.EVENTS_DATA.get('community/guildquests.json'));
+    const vote=votes(new Date().toISOString(),[{name:'MirrorWriter',votes:8}]);
+    assert.equal((await oidcSend(vote,'monthly-vote-sync')).status,200);
+    assert.deepEqual((await read(env,'monthly-votes')).items,vote.items);
+  }finally{globalThis.fetch=realFetch;}
 });
 
 test('wrong keys, repeats and older deliveries are refused',async()=>{

@@ -81,6 +81,8 @@ synthetic API contract tests do not prove installed 1.22.37 binary compatibility
 MaceGuard's website export sends `bounties` and `monthly-votes` to the signed
 ingest every few minutes, next to Warzone and with the same key
 (`WARZONE_INGEST_SECRET`). That key can write those three kinds and nothing else.
+The general community signing key remains unable to write monthly votes; the
+existing OIDC mirror can still publish them.
 A signed delivery replaces the saved file the pages read, so it takes over from
 the SFTP copies described below; whichever copy is newer wins. Until MaceGuard
 and EnthusiaVotes with this export are installed, the pages keep the last copy

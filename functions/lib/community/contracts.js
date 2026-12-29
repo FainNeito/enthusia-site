@@ -220,6 +220,8 @@ export function validateSale(input,now=Date.now()) {
   // excluded from rankings, while the completed transaction still informs prices.
   return {id:identifier(input.id),stall:text(input.stall,80),guild:text(input.guild,80),item:identifier(input.item),quantity,gold,occurredAt};
 }
+// Everything MaceGuard's website export sends, and all its key may write.
+const serverExportKinds=new Set(['warzone','bounties','monthly-votes']);
 export async function verifyProducer(request,env,body,now=Date.now()) {
   const time=request.headers.get('x-enthusia-timestamp'),nonce=request.headers.get('x-enthusia-nonce'),signature=request.headers.get('x-enthusia-signature');
   if(!/^\d{13}$/.test(time??'')||Math.abs(now-Number(time))>300000||!/^[A-Za-z0-9_-]{16,80}$/.test(nonce??'')||!/^[a-f0-9]{64}$/.test(signature??''))return false;
@@ -228,10 +230,10 @@ export async function verifyProducer(request,env,body,now=Date.now()) {
   const message=encoder.encode(`${time}\n${nonce}\n${new URL(request.url).pathname}\n${body}`);
   let kind;
   try { kind=JSON.parse(body)?.kind; } catch { /* The caller reports malformed JSON after authentication. */ }
-  if(kind==='monthly-votes'||kind==='koth'||kind==='market-cards')return false;
+  if(kind==='koth'||kind==='market-cards')return false;
   if(kind==='guild-rosters')return validHmac(env.GUILD_ROSTER_INGEST_SECRET,bytes,message);
   if(await validHmac(env.COMMUNITY_INGEST_SECRET,bytes,message))return true;
-  return kind==='warzone'&&await validHmac(env.WARZONE_INGEST_SECRET,bytes,message);
+  return serverExportKinds.has(kind)&&await validHmac(env.WARZONE_INGEST_SECRET,bytes,message);
 }
 
 async function validHmac(secret,signature,message) {

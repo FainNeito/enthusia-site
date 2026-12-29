@@ -42,8 +42,10 @@ async function ingestCommunity(db,request,env,raw,input){
   return saveVerified(db,request,env,input,mirrorNonce);
 }
 async function saveVerified(db,request,env,input,mirrorNonce){
-  if(mirrorNonce && env.EVENTS_DATA && hasMirror(input.kind)){
-    const saved=await storeMirror(env.EVENTS_DATA,input.kind,input,mirrorNonce);
+  // Pages read the saved file first, so a signed delivery has to replace it too.
+  if(env.EVENTS_DATA && hasMirror(input.kind)){
+    const nonce=mirrorNonce??request.headers.get('x-enthusia-nonce');
+    const saved=await storeMirror(env.EVENTS_DATA,input.kind,input,nonce);
     return saved ? json({ok:true,received:input.items.length}) : stale(input.kind);
   }
   if(!db)return json({error:'community_service_unavailable'},503);

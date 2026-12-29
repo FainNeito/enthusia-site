@@ -232,6 +232,8 @@ export async function verifyProducer(request,env,body,now=Date.now()) {
   try { kind=JSON.parse(body)?.kind; } catch { /* The caller reports malformed JSON after authentication. */ }
   if(kind==='koth'||kind==='market-cards')return false;
   if(kind==='guild-rosters')return validHmac(env.GUILD_ROSTER_INGEST_SECRET,bytes,message);
+  // The monthly-vote feed previously excluded the general community key; only add the designated server exporter.
+  if(kind==='monthly-votes')return validHmac(env.WARZONE_INGEST_SECRET,bytes,message);
   if(await validHmac(env.COMMUNITY_INGEST_SECRET,bytes,message))return true;
   return serverExportKinds.has(kind)&&await validHmac(env.WARZONE_INGEST_SECRET,bytes,message);
 }

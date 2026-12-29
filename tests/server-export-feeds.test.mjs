@@ -63,6 +63,15 @@ test('a signed vote delivery updates this month and keeps earlier months',async(
   assert.deepEqual(page.history,history);
 });
 
+test('the community key retains bounty access but cannot publish monthly votes',async()=>{
+  const communityKey='c'.repeat(32), env={...site(),COMMUNITY_INGEST_SECRET:communityKey};
+  const now=new Date(Date.now()-1000).toISOString();
+  assert.equal((await send(env,bounties(now,bounty('Public',10)),{key:communityKey})).status,200);
+  assert.equal((await send(env,votes(now,[{name:'InvalidWriter',votes:99}]),{key:communityKey})).status,401);
+  assert.equal((await send(env,votes(now,[{name:'AuthorizedWriter',votes:5}]))).status,200);
+  assert.deepEqual((await read(env,'monthly-votes')).items,[{name:'AuthorizedWriter',votes:5}]);
+});
+
 test('wrong keys, repeats and older deliveries are refused',async()=>{
   const env=site();
   assert.equal((await send(env,bounties(ago(1)),{key:'x'.repeat(32)})).status,401);

@@ -22,8 +22,8 @@ export const milestones = km => {
 };
 
 // Each score compares a player with a typical active player, so big-number stats do not always win.
-// These typical values are provisional. Recalculate them from the year-end copy before launch.
-export const TYPICAL = {placed: 20000, kills: 40, letters: 15, mined: 30000, travelled: 900, sold: 60};
+// Typical values come from the final 2026 records. See docs/wrapped.md.
+export const TYPICAL = {placed: 4300, kills: 6, letters: 10, mined: 13000, travelled: 130, sold: 25};
 export const TYPES = {
   overseer: ['The Overseer', 'ender_eye', 'Hardly a block mined. You do not grind the world. You watch over it.'],
   architect: ['The Architect', 'grass_block', 'You left the world with more blocks standing than you found. Someone is living in your screenshots.'],

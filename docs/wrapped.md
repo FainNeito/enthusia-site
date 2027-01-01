@@ -13,7 +13,7 @@ A personal year recap at `/wrapped/#<code>`. It is **off in production** until `
 
 1. Create a D1 database, bind it as `WRAPPED_DB` with `migrations_dir = "migrations/wrapped"`, and apply the migration.
 2. Fill `wrapped_players` from the year-end copy. Record format: see `functions/lib/wrapped/samples.js`. Store the skin as a PNG data URI, including Bedrock skins. Never include IPs, chat, punishments, purchases or Discord details.
-3. Recalculate `TYPICAL` in `wrapped-model.js` from real players. The current values are provisional.
+3. `TYPICAL` in `wrapped-model.js` is set from the final 2026 records: lightly rounded medians among players with 10 or more hours who did the activity. `sold` is set below its median of 114 so that some players are The Merchant. Recalculate these values for a new year.
 4. Staff run `/wrapped export` on the Minecraft server. It writes `wrapped-2026-hashes.csv` with `player_uuid,token_hash`, which fills `token_hash` in `wrapped_players`. The codes themselves are not in it.
 5. Set `WRAPPED_ENABLED` to `"true"`.
 
